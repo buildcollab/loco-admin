@@ -110,6 +110,13 @@ To monitor loco-admin from loco-admin's own Servers page too, set
   **Its numbers are made up.** Copy `prometheus/targets/synthetic.json.example`
   to `synthetic.json` and run
   `MONITORING_TOKEN=… python3 tools/synthetic_target.py --port 5160`.
+* `prometheus/targets/portal.json.example`: scrape a local portal. Portal and
+  loco-admin both default to port 5150, so run one of them on another port
+  and edit `targets` to match. Copy it to `portal.json`; the existing `loco`
+  job sends the same bearer token (`secrets/monitoring_token`), so portal must
+  run with that `MONITORING_TOKEN`. For traces, start portal with
+  `OTEL_TRACES_ENABLE=true` (the Collector listens on `localhost:4318`) and
+  search Tempo for `{resource.service.name="portal"}`.
 * `docs/dashboard.png`: the dashboard after a few minutes of traffic against
   loco-admin plus the synthetic target. Queue, agent and cable panels are
   synthetic; HTTP, DB pool, runtime, build and traces are loco-admin's.
