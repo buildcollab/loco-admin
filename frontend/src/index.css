@@ -79,7 +79,7 @@ thead th { text-align: left; padding: 9px 12px; font-size: 11px; text-transform:
 tbody td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
 tbody tr:hover { background: rgba(255, 255, 255, 0.02); }
 .scroll-x { overflow-x: auto; }
-input[type="search"], input[type="text"], select { background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 7px 10px; font-size: 13px; }
+input[type="search"], input[type="text"], input[type="password"], select { background: var(--panel); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 7px 10px; font-size: 13px; }
 input:focus, select:focus { outline: none; border-color: var(--brand); }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
@@ -108,3 +108,28 @@ input:focus, select:focus { outline: none; border-color: var(--brand); }
 .kv:last-child { border-bottom: none; }
 .kv dt { color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; }
 .kv dd { margin: 0; text-align: right; }
+
+.sidebar { display: flex; flex-direction: column; }
+.sidebar-foot { margin-top: auto; padding: 14px 8px 0; }
+.login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.login-card { width: 100%; max-width: 360px; padding: 22px; }
+.spark { width: 100%; min-width: 0; }
+.spark-empty { display: grid; place-items: center; font-size: 11px; }
+.tile.red { padding: 12px 14px; }
+.tile.red .value { font-size: 22px; margin-top: 4px; }
+.tile.warn .value { color: #fcd34d; }
+.tile.err .value { color: #fda4af; }
+.tile .spark { margin-top: 6px; }
+.red-grid { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.badge.s-stale { background: rgba(245, 158, 11, 0.12); color: #fcd34d; }
+.badge.s-live { background: rgba(16, 185, 129, 0.12); color: #6ee7b7; }
+.badge.s-idle { background: rgba(148, 163, 184, 0.12); color: #cbd5e1; }
+.d-stale { background: var(--warn); }
+.d-live { background: var(--ok); }
+.d-idle { background: var(--faint); }
+.inst-table td, .inst-table th { padding: 7px 10px; vertical-align: middle; }
+.inst-table .spark-cell { width: 140px; }
+.inst-table tr.dim td { opacity: 0.5; }
+a.link { color: #a9c2ff; }
+a.link:hover { text-decoration: underline; }
+details.raw > summary { cursor: pointer; padding: 8px 11px; color: var(--muted); font-size: 12px; }
