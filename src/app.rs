@@ -3,7 +3,6 @@ use loco_rs::{
     app::{AppContext, Hooks, Initializer},
     bgworker::{BackgroundWorker, Queue},
     boot::{create_app, BootResult, StartMode},
-    cable::ChannelRegistry,
     config::Config,
     controller::AppRoutes,
     db::{self, truncate_table},
@@ -41,7 +40,7 @@ impl Hooks for App {
         environment: &Environment,
         config: Config,
     ) -> Result<BootResult> {
-        create_app::<Self, Migrator>(mode, environment, config).await
+        Box::pin(create_app::<Self, Migrator>(mode, environment, config)).await
     }
 
     async fn initializers(_ctx: &AppContext) -> Result<Vec<Box<dyn Initializer>>> {
@@ -58,14 +57,6 @@ impl Hooks for App {
     }
     async fn connect_workers(ctx: &AppContext, queue: &Queue) -> Result<()> {
         queue.register(DownloadWorker::build(ctx)).await?;
-        Ok(())
-    }
-
-    /// Register realtime cable channels. Use `cargo loco generate channel <name>`
-    /// to add a new one — the generator injects a `registry.register(...)` line
-    /// after the marker below.
-    async fn register_channels(_ctx: &AppContext, _registry: &mut ChannelRegistry) -> Result<()> {
-        // channels-inject (do not remove)
         Ok(())
     }
 

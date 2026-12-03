@@ -10,7 +10,7 @@ default-run = "loco_admin-cli"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [workspace.dependencies]
-loco-rs = { git = "https://github.com/buildcollab/loco", rev = "2bdd18920d64d0f2962ee3cc362e25ae0add033c" }
+loco-rs = { git = "https://github.com/buildcollab/loco", rev = "9efce88b7567d514642777b5879d4e4c827b8838" }
 
 [dependencies]
 loco-rs = { workspace = true  }
@@ -30,7 +30,7 @@ tracing = { version = "0.1" }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 regex = { version = "1.11" }
 migration = { path = "migration" }
-sea-orm = { version = "2.0.0-rc.19", features = [
+sea-orm = { version = "2.0", features = [
   "sqlx-sqlite",
   "sqlx-postgres",
   "runtime-tokio-rustls",
@@ -52,6 +52,12 @@ futures = { version = "0.3" }
 # Scheduler console: parse scheduler.yaml + project cron runs.
 serde_yaml = { version = "0.9" }
 cron = { version = "0.12" }
+
+[features]
+# OTLP trace export (`telemetry.traces` in config/*.yaml). Off by default: it
+# pulls the OpenTelemetry SDK and an OTLP/HTTP exporter. Build with
+# `--features otel` to ship spans to a Collector (see observability/).
+otel = ["loco-rs/otel"]
 
 [[bin]]
 name = "loco_admin-cli"

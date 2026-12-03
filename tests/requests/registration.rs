@@ -1,9 +1,7 @@
 //! Registration is off unless `settings.auth.allow_registration` is true.
 
 use loco_admin::app::App;
-use loco_rs::{
-    app::Hooks, boot::StartMode, environment::Environment, testing::prelude::*, TestServer,
-};
+use loco_rs::{app::Hooks, boot::StartMode, environment::Environment, TestServer};
 use serde_json::json;
 use serial_test::serial;
 use std::net::SocketAddr;
@@ -24,8 +22,7 @@ async fn default_server() -> (TestServer, loco_rs::app::AppContext) {
             .clone()
             .unwrap()
             .into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .unwrap();
+    );
     (server, boot.app_context)
 }
 
