@@ -96,3 +96,12 @@ auth:
     secret: 3otiJmITjtixgi3XJHIZ
     # Token expiration time in seconds
     expiration: 604800 # 7 days
+
+# App settings. The sampler never runs in tests unless a test starts it.
+settings:
+  metrics:
+    sampler:
+      enable: false
+    grafana:
+      url: "https://grafana.test.example"
+      dashboard_uid: "portal-overview"

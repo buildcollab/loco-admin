@@ -16,6 +16,8 @@ pub mod controllers;
 pub mod data;
 pub mod initializers;
 pub mod mailers;
+pub mod metrics_config;
+pub mod metrics_store;
 pub mod models;
 pub mod promtext;
 pub mod queue;

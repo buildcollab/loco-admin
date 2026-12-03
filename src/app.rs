@@ -15,7 +15,9 @@ use migration::Migrator;
 use std::path::Path;
 
 #[allow(unused_imports)]
-use crate::{controllers, models::_entities::users, tasks, workers::downloader::DownloadWorker};
+use crate::{
+    controllers, initializers, models::_entities::users, tasks, workers::downloader::DownloadWorker,
+};
 
 pub struct App;
 #[async_trait]
@@ -43,7 +45,7 @@ impl Hooks for App {
     }
 
     async fn initializers(_ctx: &AppContext) -> Result<Vec<Box<dyn Initializer>>> {
-        Ok(vec![])
+        Ok(vec![Box::new(initializers::sampler::SamplerInitializer)])
     }
 
     fn routes(_ctx: &AppContext) -> AppRoutes {
@@ -52,6 +54,7 @@ impl Hooks for App {
             .add_route(controllers::jobs::routes())
             .add_route(controllers::scheduler::routes())
             .add_route(controllers::servers::routes())
+            .add_route(controllers::metrics::routes())
     }
     async fn connect_workers(ctx: &AppContext, queue: &Queue) -> Result<()> {
         queue.register(DownloadWorker::build(ctx)).await?;

@@ -101,3 +101,17 @@ auth:
     secret: abIJmWsBvRtRw7sQBTLh
     # Token expiration time in seconds
     expiration: 604800 # 7 days
+
+# App settings: observability (see README "Metrics and the sampler").
+settings:
+  metrics:
+    sampler:
+      # Scrape every configured server in the background and keep an in-memory
+      # ring buffer for the sparklines on the Servers page.
+      enable: {{ get_env(name="METRICS_SAMPLER_ENABLE", default="true") }}
+      interval_secs: {{ get_env(name="METRICS_SAMPLE_INTERVAL_SECS", default="15") }}
+      retention_secs: {{ get_env(name="METRICS_RETENTION_SECS", default="7200") }}
+    grafana:
+      # Base URL of Grafana. Empty hides the "Open in Grafana" links.
+      url: "{{ get_env(name="GRAFANA_URL", default="") }}"
+      dashboard_uid: "{{ get_env(name="GRAFANA_DASHBOARD_UID", default="portal-overview") }}"
