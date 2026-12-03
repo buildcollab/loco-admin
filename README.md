@@ -45,15 +45,44 @@ Open http://localhost:5150.
 | `LOCO_SERVERS`          | Servers console: inline JSON list (see below)                 |
 | `LOCO_SERVERS_FILE`     | Servers console: path to a JSON/YAML list                     |
 | `METRICS_TIMEOUT_MS`    | Per-request timeout when probing servers (default 4000)       |
+| `LOCO_SERVERS_TOKEN`    | Bearer token sent to servers that have no `token_env` (below) |
+| `METRICS_SAMPLER_ENABLE`| `true`/`false`: background sampler (default `true`)           |
+| `METRICS_SAMPLE_INTERVAL_SECS` | Sampler interval (default 15, minimum 5)               |
+| `METRICS_RETENTION_SECS`| Ring-buffer length (default 7200 = 2 h)                       |
+| `GRAFANA_URL`           | Base URL of Grafana; unset hides "Open in Grafana" links      |
+| `GRAFANA_DASHBOARD_UID` | Dashboard uid for the links (default `portal-overview`)       |
 
 `LOCO_SERVERS` example:
 
 ```json
 [
   { "name": "web-1", "base_url": "http://10.0.0.4:5150", "tags": ["prod"] },
-  { "name": "worker-1", "url": "http://10.0.0.5:5150", "metrics_path": "/_metrics" }
+  { "name": "worker-1", "url": "http://10.0.0.5:5150", "metrics_path": "/_metrics",
+    "token_env": "WORKER1_MONITORING_TOKEN" }
 ]
 ```
+
+`token_env` names the environment variable that holds the server's monitoring
+token (the bearer token its `/_metrics` and `/_server` require). The token is
+read from the environment on every request, sent as `Authorization: Bearer ...`
+to `/_metrics` and `/_server` only (never to `/_ping`, `/_health`,
+`/_readiness`), and never returned by the API. If `token_env` is set but the
+variable is empty, the server shows an error instead of being scraped without
+credentials. Servers without `token_env` use `LOCO_SERVERS_TOKEN` if set.
+
+## Authentication
+
+Every `/api/*` route except the auth flow (`/api/auth/register`, `/verify`,
+`/login`, `/forgot`, `/reset`, `/magic-link*`, `/resend-verification-mail`)
+requires a JWT in `Authorization: Bearer <token>`; without one the API answers
+`401`. The SPA has a login page (`/login`), keeps the token in `localStorage`,
+sends it on every request and returns to the login page on any `401`.
+Create users with `cargo loco task user:create email:... name:... password:...` or the register endpoint.
+
+> **Note:** `/api/auth/register` is open and `/api/auth/login` does not require
+> a verified email, so anyone who can reach the console can create an account
+> and obtain a token. Put the console behind a VPN or an authenticating proxy,
+> or block `/api/auth/register` at the proxy, until registration is restricted.
 
 ## API
 
@@ -65,6 +94,12 @@ The React frontend is a thin client over these JSON endpoints:
   run-now / delete / requeue-all-failed / purge-status)
 - `GET /api/scheduler` — parsed schedule + projected runs + recent activity
 - `GET /api/servers` — resolved servers with health, `/_server` and `/_metrics`
+- `GET /api/servers/{id}/timeseries?window=1h&series=&per_instance=1&instance_series=&max_points=240`
+  — sampled series for one server (see below)
+- `GET /api/metrics/overview` — latest fleet figures per server and in total,
+  scrape status, and the Grafana link config
+
+All of the above require a JWT.
 
 ## Servers console & the fork
 
@@ -75,3 +110,111 @@ info, route count) and scrapes `/_metrics` (parsed from the Prometheus text
 format, including the fork's `loco_build_info`, `loco_routes_total` and
 `loco_uptime_seconds`). Because loco-admin is itself built on the fork, it also
 exposes `/_server` and `/_metrics` and can monitor itself.
+
+## Metrics and the sampler
+
+A background sampler (`src/initializers/sampler.rs`) scrapes every configured
+server's `/_metrics` each `interval_secs` and keeps an in-memory ring buffer
+(`retention_secs`, 2 h by default; lost on restart) of *derived* series per
+`(server, instance)`. The Servers page draws them as sparklines (uPlot) next to
+the RED numbers; the Overview page shows fleet totals.
+
+```yaml
+# config/<env>.yaml (rendered with tera, so env vars work)
+settings:
+  metrics:
+    sampler:
+      enable: true         # false: no background scraping, charts show "Sampler off"
+      interval_secs: 15    # minimum 5
+      retention_secs: 7200
+    grafana:
+      url: ""              # empty: no "Open in Grafana" links
+      dashboard_uid: portal-overview
+```
+
+`config/test.yaml` sets `sampler.enable: false`, so tests never start the
+sampler. If `settings.metrics` is missing from an environment's config the
+defaults apply (sampler on, no Grafana).
+
+Series (all per instance and for the fleet): `req_rate` and `err_rate` (req/s),
+`err_ratio` (5xx / all), `latency_p50`, `latency_p95` (seconds, from the
+`loco_http_request_duration_seconds` bucket deltas, Prometheus interpolation),
+`in_flight`, `alive_tasks`, `queue_queued`, `queue_processing`, `queue_failed`,
+`queue_oldest_age`, `job_fail_rate` (/min), `agent_runs_rate` (/min),
+`tokens_rate` (/min), `llm_p95`, `db_pool_in_use_ratio` and
+`cable_connections`. A series is `null` where the server does not export the
+underlying family (for example the queue and agent families only exist on
+servers that run the fork's Phase A instrumentation).
+
+How the numbers are derived:
+
+- Rates are counter deltas between two scrapes of the same instance divided by
+  the elapsed time. A counter that went down, a changed `loco_start_time_seconds`
+  or a shrinking `loco_uptime_seconds` restarts the delta: that interval has no
+  point and the new value is the baseline. A label set that first appears (the
+  first 5xx, say) counts from zero.
+- Instances are told apart by `loco_instance_info{instance=...}`, so several
+  tasks behind one load-balanced URL are tracked separately (a scrape through
+  the balancer reaches one random task, so each task is sampled less often; use
+  one entry per task when you can reach them directly). Instances not seen for
+  2 minutes drop out of fleet figures and are shown as stale.
+- Fleet figures sum rates and counts across instances, and take the **max** of
+  queue depth, oldest-queued age, latency quantiles and pool ratio (queue depth
+  is shared database state and quantiles do not add). `err_ratio` is recomputed
+  from the summed rates.
+- `stale` in the scrape status means no successful scrape within three
+  intervals; the UI shows how long ago the last one was and the last error.
+
+`GET /api/servers/{id}/timeseries` returns
+
+```json
+{
+  "server_id": "web-1", "sampler_enabled": true,
+  "interval_secs": 15, "retention_secs": 7200,
+  "window_secs": 3600, "step_secs": 15, "start": 1764720000, "now": 1764723600,
+  "status": { "last_attempt_at": 1764723598, "last_success_at": 1764723598,
+              "consecutive_failures": 0, "last_error": null, "stale": false },
+  "series_meta": [ { "key": "req_rate", "unit": "req/s", "agg": "sum" } ],
+  "fleet": { "live_instances": 2, "latest": { "req_rate": 13.0 },
+             "series": { "req_rate": [ 12.1, null, 13.0 ] } },
+  "instances": [ { "instance": "task-a", "last_seen": 1764723598, "stale": false,
+                   "latest": { "req_rate": 10.0 },
+                   "series": { "req_rate": [ 9.8, null, 10.0 ] } } ]
+}
+```
+
+Series arrays are aligned: entry `i` is at `start + i * step_secs`; `null` is a
+gap. `window` accepts `90`, `90s`, `15m`, `2h`, `1d` (capped at the retention),
+`series` / `instance_series` are comma-separated keys, and `per_instance=1`
+includes each instance's own series. `404` for an unknown server id, `400` for
+an unparsable window.
+
+`GET /api/metrics/overview` returns `{ sampler_enabled, interval_secs,
+retention_secs, now, totals: { req_rate, err_rate, err_ratio, latency_p95, ... },
+servers: [ { id, status, live_instances, latest } ], grafana: { base_url,
+dashboard_uid } | null }`. `totals` only covers servers with a fresh scrape.
+
+### Open in Grafana
+
+When `GRAFANA_URL` is set, every server card gets an "Open in Grafana" button
+and each instance row a "Grafana" link to
+`{GRAFANA_URL}/d/{dashboard_uid}?from=now-1h&to=now[&var-instance=<instance>]`.
+Grafana is linked, not embedded: no second login, no iframe headers. The
+instance value is the `loco_instance_info` id, which matches the Prometheus
+`instance` label when the scraper sets it to the task id.
+
+### End-to-end check
+
+`scripts/e2e-observability.sh` boots loco-admin against a running Loco app,
+sends traffic to it, and asserts `/api/metrics/overview` reports a request rate
+above zero (and `401` without a token). See the header of the script for the
+variables it needs.
+
+## Development notes
+
+- Backend CI: `cargo fmt --all -- --check`,
+  `cargo clippy --all-features -- -D warnings -W clippy::pedantic -W clippy::nursery -W rust-2018-idioms`,
+  `cargo test --all-features --all` (needs Postgres at `DATABASE_URL`, e.g.
+  `postgres://postgres:postgres@localhost:5432/postgres_test`, and
+  `frontend/dist` to exist).
+- Frontend: `cd frontend && npm ci && npx tsc --noEmit && npm run build`.
