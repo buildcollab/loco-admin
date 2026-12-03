@@ -1,0 +1,92 @@
+# Loco configuration for loco-admin in production.
+#
+# Anything secret or environment-specific takes no default: a missing variable
+# fails the boot instead of falling back to a development value.
+#
+# Required: DATABASE_URL, JWT_SECRET, HOST, MONITORING_TOKEN.
+# loco-admin must never migrate a managed app's schema. DB_AUTO_MIGRATE only
+# touches loco-admin's own `users` table (and `seaql_migrations`); leave it
+# false and run `loco_admin-cli db migrate` as a release step.
+
+logger:
+  enable: true
+  pretty_backtrace: false
+  level: <%= get_env(name="LOG_LEVEL", default="info") %>
+  format: json
+
+server:
+  port: <%= get_env(name="PORT", default="5150") %>
+  binding: <%= get_env(name="BINDING", default="0.0.0.0") %>
+  host: <%= get_env(name="HOST") %>
+  # /_metrics and /_server of loco-admin itself. The token is required: Loco
+  # leaves the endpoints open when it is empty, so an unset variable fails the
+  # boot (no `default`). Prometheus and the Collector send it as a bearer token.
+  monitoring:
+    http_metrics: true
+    queue_sample_interval_secs: 15
+    token: "<%= get_env(name='MONITORING_TOKEN') %>"
+    metrics:
+      enable: true
+    server_info:
+      enable: true
+  middlewares:
+    fallback:
+      enable: false
+    # Serves the frontend build; client-side routes get index.html.
+    spa:
+      enable: true
+      must_exist: true
+      uri: "/"
+      path: "frontend/dist"
+
+workers:
+  mode: BackgroundAsync
+
+mailer:
+  smtp:
+    enable: true
+    host: <%= get_env(name="MAILER_HOST", default="localhost") %>
+    port: <%= get_env(name="MAILER_PORT", default="587") %>
+    secure: true
+    auth:
+      user: "<%= get_env(name='MAILER_USER', default='') %>"
+      password: "<%= get_env(name='MAILER_PASSWORD', default='') %>"
+
+database:
+  uri: <%= get_env(name="DATABASE_URL") %>
+  enable_logging: <%= get_env(name="DB_LOGGING", default="false") %>
+  connect_timeout: <%= get_env(name="DB_CONNECT_TIMEOUT", default="500") %>
+  idle_timeout: <%= get_env(name="DB_IDLE_TIMEOUT", default="500") %>
+  min_connections: <%= get_env(name="DB_MIN_CONNECTIONS", default="1") %>
+  max_connections: <%= get_env(name="DB_MAX_CONNECTIONS", default="5") %>
+  auto_migrate: <%= get_env(name="DB_AUTO_MIGRATE", default="false") %>
+  dangerously_truncate: false
+  dangerously_recreate: false
+
+auth:
+  jwt:
+    secret: <%= get_env(name="JWT_SECRET") %>
+    expiration: 604800 # 7 days
+
+# OTLP trace export to the Collector sidecar (needs `--features otel`).
+telemetry:
+  service_name: loco-admin
+  resource:
+    deployment.environment: "<%= get_env(name='APP_ENV', default='production') %>"
+  traces:
+    enable: <%= get_env(name="OTEL_TRACES_ENABLE", default="false") %>
+    endpoint: <%= get_env(name="OTEL_EXPORTER_OTLP_ENDPOINT", default="http://127.0.0.1:4318") %>
+    protocol: http/protobuf
+    sample_ratio: <%= get_env(name="OTEL_TRACES_SAMPLE_RATIO", default="1.0") %>
+
+settings:
+  auth:
+    allow_registration: false
+  metrics:
+    sampler:
+      enable: <%= get_env(name="METRICS_SAMPLER_ENABLE", default="true") %>
+      interval_secs: <%= get_env(name="METRICS_SAMPLE_INTERVAL_SECS", default="15") %>
+      retention_secs: <%= get_env(name="METRICS_RETENTION_SECS", default="7200") %>
+    grafana:
+      url: "<%= get_env(name='GRAFANA_URL', default='') %>"
+      dashboard_uid: "<%= get_env(name='GRAFANA_DASHBOARD_UID', default='portal-overview') %>"
