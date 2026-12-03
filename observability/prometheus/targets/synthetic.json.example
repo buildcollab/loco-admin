@@ -1,0 +1,10 @@
+[
+  {
+    "targets": ["host.docker.internal:5160"],
+    "labels": {
+      "instance": "loco-synthetic",
+      "app": "synthetic",
+      "env": "development"
+    }
+  }
+]

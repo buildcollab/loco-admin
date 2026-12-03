@@ -1,0 +1,27 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/rules/*.rules.yml
+
+scrape_configs:
+  # Every loco app: /_metrics behind the bearer token in secrets/monitoring_token.
+  # Targets live in targets/*.json (file_sd): edit those, no restart needed.
+  # The `instance` target label must equal the app's own instance id
+  # (LOCO_INSTANCE_ID, else HOSTNAME): it is what the dashboard's $instance
+  # variable, loco-admin's var-instance links and the trace links match on.
+  # (loco_instance_info{instance=...} from the app is renamed
+  # exported_instance, as Prometheus does for any clashing label.)
+  - job_name: loco
+    metrics_path: /_metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/monitoring_token
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/*.json]
+        refresh_interval: 30s
+
+  - job_name: prometheus
+    static_configs:
+      - targets: [localhost:9090]

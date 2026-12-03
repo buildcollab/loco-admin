@@ -1,0 +1,27 @@
+# Local OTel Collector: receives OTLP traces from loco apps and forwards them
+# to Tempo. Metrics do not go through here: Prometheus scrapes /_metrics itself
+# (the design's production sidecar scrapes and remote-writes instead).
+receivers:
+  otlp:
+    protocols:
+      http: { endpoint: 0.0.0.0:4318 }
+      grpc: { endpoint: 0.0.0.0:4317 }
+
+processors:
+  memory_limiter: { check_interval: 1s, limit_mib: 200 }
+  batch: {}
+  resource/env:
+    attributes:
+      - { key: deployment.environment, value: "${env:DEPLOY_ENV}", action: upsert }
+
+exporters:
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls: { insecure: true }
+
+service:
+  pipelines:
+    traces/tempo:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/env, batch]
+      exporters: [otlp/tempo]

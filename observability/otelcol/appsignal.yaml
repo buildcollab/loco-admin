@@ -1,0 +1,27 @@
+# Optional overlay: fan traces out to AppSignal as well as Tempo.
+#
+# Enable with OTELCOL_EXTRA_CONFIG=/etc/otelcol/appsignal.yaml and
+# APPSIGNAL_PUSH_API_KEY=... in .env. The Collector merges this file over
+# config.yaml: it adds a second trace pipeline. The push key is attached by the
+# resource processor of THIS pipeline only (the Collector clones the data for a
+# pipeline that mutates it), so it is never sent to Tempo and the app itself
+# never holds it. Whether AppSignal accepts these resource attributes is not
+# verified (observability design, section 7).
+processors:
+  resource/appsignal:
+    attributes:
+      - { key: appsignal.config.name, value: "${env:APPSIGNAL_APP_NAME}", action: upsert }
+      - { key: appsignal.config.environment, value: "${env:DEPLOY_ENV}", action: upsert }
+      - { key: appsignal.config.push_api_key, value: "${env:APPSIGNAL_PUSH_API_KEY}", action: upsert }
+      - { key: appsignal.config.language_integration, value: opentelemetry, action: upsert }
+
+exporters:
+  otlphttp/appsignal:
+    endpoint: "${env:APPSIGNAL_ENDPOINT}"
+
+service:
+  pipelines:
+    traces/appsignal:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/appsignal, batch]
+      exporters: [otlphttp/appsignal]

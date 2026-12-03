@@ -1,0 +1,42 @@
+# The four alerts of the observability design. Validate with:
+#   docker run --rm --entrypoint promtool -v "$PWD/prometheus/rules:/r:ro" prom/prometheus:v3.16.0 check rules /r/loco.rules.yml
+# and unit-test them with prometheus/tests/loco.rules.test.yml.
+groups:
+  - name: loco
+    rules:
+      - alert: LocoHigh5xxRatio
+        expr: |
+          sum by (job) (rate(loco_http_requests_total{status=~"5.."}[5m]))
+            / sum by (job) (rate(loco_http_requests_total[5m])) > 0.02
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.job }}: more than 2% of requests fail with 5xx"
+          description: "5xx ratio over 5m is {{ $value | humanizePercentage }}."
+
+      - alert: LocoQueueBacklog
+        expr: max by (job) (loco_queue_oldest_queued_age_seconds) > 300
+        # The gauge is sampled every 15 s; a minute of debounce avoids flapping.
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.job }}: the oldest due job has waited over 5 minutes"
+          description: "Oldest queued job age is {{ $value | humanizeDuration }}. Workers are stuck, down or outnumbered."
+
+      - alert: LocoDbPoolSaturated
+        expr: |
+          sum by (job, instance, pool) (loco_db_pool_connections{state="in_use"})
+            / sum by (job, instance, pool) (loco_db_pool_max_connections) > 0.9
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.job }}/{{ $labels.instance }}: {{ $labels.pool }} DB pool above 90% for 5 minutes"
+          description: "Pool usage is {{ $value | humanizePercentage }}."
+
+      - alert: LocoTargetDown
+        expr: up{job="loco"} == 0
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.instance }}: /_metrics cannot be scraped"
+          description: "up == 0 for {{ $labels.job }}/{{ $labels.instance }}: the app is down, or the bearer token is wrong."
