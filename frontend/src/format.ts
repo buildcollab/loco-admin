@@ -88,3 +88,37 @@ export function formatMetricValue(v: number | null): string {
 export function truncate(s: string, max = 26): string {
   return s.length <= max ? s : `${s.slice(0, max - 1)}…`;
 }
+
+export function formatRate(v: number | null | undefined, unit = "req/s"): string {
+  if (v == null) return "—";
+  if (v === 0) return `0 ${unit}`;
+  if (v < 0.1) return `<0.1 ${unit}`;
+  return `${v < 10 ? v.toFixed(1) : formatNumber(Math.round(v))} ${unit}`;
+}
+
+/** `ratio` is 0..1. */
+export function formatRatio(v: number | null | undefined): string {
+  if (v == null) return "—";
+  if (v === 0) return "0%";
+  const pct = v * 100;
+  return pct < 0.1 ? "<0.1%" : `${pct < 10 ? pct.toFixed(1) : Math.round(pct)}%`;
+}
+
+export function formatSeconds(v: number | null | undefined): string {
+  if (v == null) return "—";
+  if (v < 1) return `${Math.round(v * 1000)} ms`;
+  if (v < 60) return `${v.toFixed(v < 10 ? 2 : 1)} s`;
+  return formatDuration(v);
+}
+
+export function formatCount(v: number | null | undefined): string {
+  return v == null ? "—" : formatNumber(Math.round(v));
+}
+
+/** "12s ago" for a unix-seconds timestamp. */
+export function ageLabel(unixSecs: number | null | undefined, nowSecs: number): string {
+  if (unixSecs == null) return "never";
+  const d = Math.max(0, nowSecs - unixSecs);
+  if (d < 5) return "just now";
+  return `${formatDuration(d)} ago`;
+}

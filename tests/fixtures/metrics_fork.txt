@@ -1,0 +1,216 @@
+# HELP loco_build_info Build information about the running Loco application.
+# TYPE loco_build_info gauge
+loco_build_info{version="test",loco_version="1.4.0",rustc_version="rustc 1.98.1 (48a229cea 2026-09-01)",profile="debug",target="x86_64-unknown-linux-gnu",environment="test"} 1
+# HELP loco_routes_total Number of routes registered in the application.
+# TYPE loco_routes_total gauge
+loco_routes_total 5
+# HELP loco_uptime_seconds Seconds since the server booted.
+# TYPE loco_uptime_seconds gauge
+loco_uptime_seconds 0.049626608
+# HELP loco_start_time_seconds Unix timestamp of when the server booted.
+# TYPE loco_start_time_seconds gauge
+loco_start_time_seconds 1796302375.9563024
+# HELP loco_instance_info Identity of this process (always 1); the `instance` label tells replicas apart.
+# TYPE loco_instance_info gauge
+loco_instance_info{instance="2e580e6a-c703-4386-9548-50b87c8ff4a3"} 1
+# HELP loco_runtime_workers Number of worker threads used by the Tokio runtime.
+# TYPE loco_runtime_workers gauge
+loco_runtime_workers 1
+# HELP loco_runtime_alive_tasks Current number of alive tasks in the Tokio runtime.
+# TYPE loco_runtime_alive_tasks gauge
+loco_runtime_alive_tasks 8
+# HELP loco_runtime_global_queue_depth Number of tasks in the runtime's global queue.
+# TYPE loco_runtime_global_queue_depth gauge
+loco_runtime_global_queue_depth 0
+# HELP loco_db_pool_connections Database pool connections, by pool and state.
+# TYPE loco_db_pool_connections gauge
+loco_db_pool_connections{pool="app",state="idle"} 1
+loco_db_pool_connections{pool="app",state="in_use"} 0
+# HELP loco_db_pool_max_connections Configured maximum connections of a database pool.
+# TYPE loco_db_pool_max_connections gauge
+loco_db_pool_max_connections{pool="app"} 1
+# HELP loco_agui_llm_request_duration_seconds LLM request duration in seconds, by model and outcome.
+# TYPE loco_agui_llm_request_duration_seconds histogram
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="1"} 0
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="2.5"} 1
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="5"} 1
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="10"} 1
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="20"} 1
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="40"} 1
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="80"} 1
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="160"} 1
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="320"} 1
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="+Inf"} 1
+loco_agui_llm_request_duration_seconds_sum{model="claude-sonnet",outcome="ok"} 1.8
+loco_agui_llm_request_duration_seconds_count{model="claude-sonnet",outcome="ok"} 1
+# HELP loco_agui_llm_requests_total LLM requests, by model and outcome.
+# TYPE loco_agui_llm_requests_total counter
+loco_agui_llm_requests_total{model="claude-sonnet",outcome="ok"} 1
+# HELP loco_agui_run_duration_seconds Agent run duration in seconds, by agent and outcome.
+# TYPE loco_agui_run_duration_seconds histogram
+loco_agui_run_duration_seconds_bucket{agent="support",outcome="success",le="1"} 1
+loco_agui_run_duration_seconds_bucket{agent="support",outcome="success",le="2.5"} 1
+loco_agui_run_duration_seconds_bucket{agent="support",outcome="success",le="5"} 1
+loco_agui_run_duration_seconds_bucket{agent="support",outcome="success",le="10"} 1
+loco_agui_run_duration_seconds_bucket{agent="support",outcome="success",le="20"} 1
+loco_agui_run_duration_seconds_bucket{agent="support",outcome="success",le="40"} 1
+loco_agui_run_duration_seconds_bucket{agent="support",outcome="success",le="80"} 1
+loco_agui_run_duration_seconds_bucket{agent="support",outcome="success",le="160"} 1
+loco_agui_run_duration_seconds_bucket{agent="support",outcome="success",le="320"} 1
+loco_agui_run_duration_seconds_bucket{agent="support",outcome="success",le="+Inf"} 1
+loco_agui_run_duration_seconds_sum{agent="support",outcome="success"} 0.000021622
+loco_agui_run_duration_seconds_count{agent="support",outcome="success"} 1
+# HELP loco_agui_runs_active Agent runs currently executing on this instance.
+# TYPE loco_agui_runs_active gauge
+loco_agui_runs_active 0
+# HELP loco_agui_runs_total Agent runs finished, by agent and outcome.
+# TYPE loco_agui_runs_total counter
+loco_agui_runs_total{agent="support",outcome="success"} 1
+# HELP loco_agui_tokens_total LLM tokens, by model and kind (input, output, cached).
+# TYPE loco_agui_tokens_total counter
+loco_agui_tokens_total{model="claude-sonnet",kind="cached"} 800
+loco_agui_tokens_total{model="claude-sonnet",kind="input"} 1200
+loco_agui_tokens_total{model="claude-sonnet",kind="output"} 310
+# HELP loco_agui_tool_calls_total Agent tool calls executed, by tool and outcome.
+# TYPE loco_agui_tool_calls_total counter
+loco_agui_tool_calls_total{tool="search_docs",outcome="ok"} 1
+# HELP loco_agui_tool_duration_seconds Agent tool call duration in seconds, by tool and outcome.
+# TYPE loco_agui_tool_duration_seconds histogram
+loco_agui_tool_duration_seconds_bucket{tool="search_docs",outcome="ok",le="0.005"} 0
+loco_agui_tool_duration_seconds_bucket{tool="search_docs",outcome="ok",le="0.01"} 0
+loco_agui_tool_duration_seconds_bucket{tool="search_docs",outcome="ok",le="0.025"} 0
+loco_agui_tool_duration_seconds_bucket{tool="search_docs",outcome="ok",le="0.05"} 0
+loco_agui_tool_duration_seconds_bucket{tool="search_docs",outcome="ok",le="0.1"} 0
+loco_agui_tool_duration_seconds_bucket{tool="search_docs",outcome="ok",le="0.25"} 1
+loco_agui_tool_duration_seconds_bucket{tool="search_docs",outcome="ok",le="0.5"} 1
+loco_agui_tool_duration_seconds_bucket{tool="search_docs",outcome="ok",le="1"} 1
+loco_agui_tool_duration_seconds_bucket{tool="search_docs",outcome="ok",le="2.5"} 1
+loco_agui_tool_duration_seconds_bucket{tool="search_docs",outcome="ok",le="5"} 1
+loco_agui_tool_duration_seconds_bucket{tool="search_docs",outcome="ok",le="10"} 1
+loco_agui_tool_duration_seconds_bucket{tool="search_docs",outcome="ok",le="+Inf"} 1
+loco_agui_tool_duration_seconds_sum{tool="search_docs",outcome="ok"} 0.12
+loco_agui_tool_duration_seconds_count{tool="search_docs",outcome="ok"} 1
+# HELP loco_cable_connections Open cable connections (WebSocket and SSE), by channel.
+# TYPE loco_cable_connections gauge
+loco_cable_connections{channel="ChatChannel"} 1
+# HELP loco_cable_messages_total Messages published to the cable, by topic namespace.
+# TYPE loco_cable_messages_total counter
+loco_cable_messages_total{channel="chat"} 2
+# HELP loco_http_request_duration_seconds HTTP request latencies in seconds.
+# TYPE loco_http_request_duration_seconds histogram
+loco_http_request_duration_seconds_bucket{method="GET",path="/_health",le="0.005"} 1
+loco_http_request_duration_seconds_bucket{method="GET",path="/_health",le="0.01"} 1
+loco_http_request_duration_seconds_bucket{method="GET",path="/_health",le="0.025"} 1
+loco_http_request_duration_seconds_bucket{method="GET",path="/_health",le="0.05"} 1
+loco_http_request_duration_seconds_bucket{method="GET",path="/_health",le="0.1"} 1
+loco_http_request_duration_seconds_bucket{method="GET",path="/_health",le="0.25"} 1
+loco_http_request_duration_seconds_bucket{method="GET",path="/_health",le="0.5"} 1
+loco_http_request_duration_seconds_bucket{method="GET",path="/_health",le="1"} 1
+loco_http_request_duration_seconds_bucket{method="GET",path="/_health",le="2.5"} 1
+loco_http_request_duration_seconds_bucket{method="GET",path="/_health",le="5"} 1
+loco_http_request_duration_seconds_bucket{method="GET",path="/_health",le="10"} 1
+loco_http_request_duration_seconds_bucket{method="GET",path="/_health",le="+Inf"} 1
+loco_http_request_duration_seconds_sum{method="GET",path="/_health"} 0.000162183
+loco_http_request_duration_seconds_count{method="GET",path="/_health"} 1
+loco_http_request_duration_seconds_bucket{method="GET",path="/_ping",le="0.005"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="/_ping",le="0.01"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="/_ping",le="0.025"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="/_ping",le="0.05"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="/_ping",le="0.1"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="/_ping",le="0.25"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="/_ping",le="0.5"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="/_ping",le="1"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="/_ping",le="2.5"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="/_ping",le="5"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="/_ping",le="10"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="/_ping",le="+Inf"} 2
+loco_http_request_duration_seconds_sum{method="GET",path="/_ping"} 0.000518821
+loco_http_request_duration_seconds_count{method="GET",path="/_ping"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="unmatched",le="0.005"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="unmatched",le="0.01"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="unmatched",le="0.025"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="unmatched",le="0.05"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="unmatched",le="0.1"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="unmatched",le="0.25"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="unmatched",le="0.5"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="unmatched",le="1"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="unmatched",le="2.5"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="unmatched",le="5"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="unmatched",le="10"} 2
+loco_http_request_duration_seconds_bucket{method="GET",path="unmatched",le="+Inf"} 2
+loco_http_request_duration_seconds_sum{method="GET",path="unmatched"} 0.000107728
+loco_http_request_duration_seconds_count{method="GET",path="unmatched"} 2
+# HELP loco_http_requests_in_flight Number of HTTP requests currently being served.
+# TYPE loco_http_requests_in_flight gauge
+loco_http_requests_in_flight 1
+# HELP loco_http_requests_total Total number of HTTP requests handled.
+# TYPE loco_http_requests_total counter
+loco_http_requests_total{method="GET",path="/_health",status="200"} 1
+loco_http_requests_total{method="GET",path="/_ping",status="200"} 2
+loco_http_requests_total{method="GET",path="unmatched",status="404"} 2
+# HELP loco_metrics_dropped_series_total Series folded into the `other` label because a family hit its series cap.
+# TYPE loco_metrics_dropped_series_total counter
+# HELP loco_queue_job_duration_seconds Time spent running a job, by worker.
+# TYPE loco_queue_job_duration_seconds histogram
+loco_queue_job_duration_seconds_bucket{worker="ReportBuilder",le="0.01"} 0
+loco_queue_job_duration_seconds_bucket{worker="ReportBuilder",le="0.05"} 0
+loco_queue_job_duration_seconds_bucket{worker="ReportBuilder",le="0.1"} 0
+loco_queue_job_duration_seconds_bucket{worker="ReportBuilder",le="0.5"} 0
+loco_queue_job_duration_seconds_bucket{worker="ReportBuilder",le="1"} 0
+loco_queue_job_duration_seconds_bucket{worker="ReportBuilder",le="2.5"} 0
+loco_queue_job_duration_seconds_bucket{worker="ReportBuilder",le="5"} 0
+loco_queue_job_duration_seconds_bucket{worker="ReportBuilder",le="10"} 1
+loco_queue_job_duration_seconds_bucket{worker="ReportBuilder",le="30"} 1
+loco_queue_job_duration_seconds_bucket{worker="ReportBuilder",le="60"} 1
+loco_queue_job_duration_seconds_bucket{worker="ReportBuilder",le="300"} 1
+loco_queue_job_duration_seconds_bucket{worker="ReportBuilder",le="900"} 1
+loco_queue_job_duration_seconds_bucket{worker="ReportBuilder",le="+Inf"} 1
+loco_queue_job_duration_seconds_sum{worker="ReportBuilder"} 7
+loco_queue_job_duration_seconds_count{worker="ReportBuilder"} 1
+loco_queue_job_duration_seconds_bucket{worker="SendEmail",le="0.01"} 0
+loco_queue_job_duration_seconds_bucket{worker="SendEmail",le="0.05"} 0
+loco_queue_job_duration_seconds_bucket{worker="SendEmail",le="0.1"} 0
+loco_queue_job_duration_seconds_bucket{worker="SendEmail",le="0.5"} 1
+loco_queue_job_duration_seconds_bucket{worker="SendEmail",le="1"} 2
+loco_queue_job_duration_seconds_bucket{worker="SendEmail",le="2.5"} 2
+loco_queue_job_duration_seconds_bucket{worker="SendEmail",le="5"} 2
+loco_queue_job_duration_seconds_bucket{worker="SendEmail",le="10"} 2
+loco_queue_job_duration_seconds_bucket{worker="SendEmail",le="30"} 2
+loco_queue_job_duration_seconds_bucket{worker="SendEmail",le="60"} 2
+loco_queue_job_duration_seconds_bucket{worker="SendEmail",le="300"} 2
+loco_queue_job_duration_seconds_bucket{worker="SendEmail",le="900"} 2
+loco_queue_job_duration_seconds_bucket{worker="SendEmail",le="+Inf"} 2
+loco_queue_job_duration_seconds_sum{worker="SendEmail"} 1.12
+loco_queue_job_duration_seconds_count{worker="SendEmail"} 2
+# HELP loco_queue_job_wait_seconds Time between a job becoming due and a worker starting it, by worker.
+# TYPE loco_queue_job_wait_seconds histogram
+loco_queue_job_wait_seconds_bucket{worker="SendEmail",le="0.01"} 0
+loco_queue_job_wait_seconds_bucket{worker="SendEmail",le="0.05"} 1
+loco_queue_job_wait_seconds_bucket{worker="SendEmail",le="0.1"} 1
+loco_queue_job_wait_seconds_bucket{worker="SendEmail",le="0.5"} 1
+loco_queue_job_wait_seconds_bucket{worker="SendEmail",le="1"} 1
+loco_queue_job_wait_seconds_bucket{worker="SendEmail",le="2.5"} 1
+loco_queue_job_wait_seconds_bucket{worker="SendEmail",le="5"} 1
+loco_queue_job_wait_seconds_bucket{worker="SendEmail",le="10"} 1
+loco_queue_job_wait_seconds_bucket{worker="SendEmail",le="30"} 1
+loco_queue_job_wait_seconds_bucket{worker="SendEmail",le="60"} 1
+loco_queue_job_wait_seconds_bucket{worker="SendEmail",le="300"} 1
+loco_queue_job_wait_seconds_bucket{worker="SendEmail",le="900"} 1
+loco_queue_job_wait_seconds_bucket{worker="SendEmail",le="+Inf"} 1
+loco_queue_job_wait_seconds_sum{worker="SendEmail"} 0.04
+loco_queue_job_wait_seconds_count{worker="SendEmail"} 1
+# HELP loco_queue_jobs Background jobs by status, sampled from the queue table.
+# TYPE loco_queue_jobs gauge
+loco_queue_jobs{status="cancelled"} 0
+loco_queue_jobs{status="completed"} 340
+loco_queue_jobs{status="failed"} 3
+loco_queue_jobs{status="processing"} 2
+loco_queue_jobs{status="queued"} 12
+# HELP loco_queue_jobs_processed_total Job attempts finished, by worker and outcome.
+# TYPE loco_queue_jobs_processed_total counter
+loco_queue_jobs_processed_total{worker="ReportBuilder",outcome="ok"} 1
+loco_queue_jobs_processed_total{worker="SendEmail",outcome="error"} 1
+loco_queue_jobs_processed_total{worker="SendEmail",outcome="ok"} 1
+# HELP loco_queue_oldest_queued_age_seconds Seconds the longest-waiting due job has been queued.
+# TYPE loco_queue_oldest_queued_age_seconds gauge
+loco_queue_oldest_queued_age_seconds 4.5

@@ -1,26 +1,29 @@
 import { Link, useLoaderData } from "react-router";
-import { api, type JobStats, type SchedulerData, type ServersData } from "../api";
+import { api, optional, type JobStats, type MetricsOverview, type SchedulerData, type ServersData } from "../api";
 import { Alert, Card, Tile } from "../ui";
-import { JOB_STATUSES, formatNumber, relativeTime, statusLabel } from "../format";
+import { JOB_STATUSES, formatNumber, formatRate, formatRatio, formatSeconds, relativeTime, statusLabel } from "../format";
 
 interface Data {
   stats: JobStats;
   servers: ServersData;
   scheduler: SchedulerData;
+  metrics: MetricsOverview | null;
 }
 
 export async function overviewLoader(): Promise<Data> {
-  const [stats, servers, scheduler] = await Promise.all([
+  const [stats, servers, scheduler, metrics] = await Promise.all([
     api.jobStats(),
-    api.servers().catch(
-      () => ({ servers: [], resolver_error: null, configured: false }) as ServersData,
-    ),
-    api.scheduler().catch(
-      () =>
-        ({ path: "", exists: false, error: null, jobs: [], recent: [] }) as SchedulerData,
-    ),
+    optional(api.servers()),
+    optional(api.scheduler()),
+    optional(api.metricsOverview()),
   ]);
-  return { stats, servers, scheduler };
+  return {
+    stats,
+    servers: servers ?? ({ servers: [], resolver_error: null, configured: false } as ServersData),
+    scheduler:
+      scheduler ?? ({ path: "", exists: false, error: null, jobs: [], recent: [] } as SchedulerData),
+    metrics,
+  };
 }
 
 const DOT: Record<string, string> = {
@@ -32,7 +35,7 @@ const DOT: Record<string, string> = {
 };
 
 export function Overview() {
-  const { stats, servers, scheduler } = useLoaderData() as Data;
+  const { stats, servers, scheduler, metrics } = useLoaderData() as Data;
   const fleet = {
     total: servers.servers.length,
     up: servers.servers.filter((s) => s.status === "up").length,
@@ -89,6 +92,13 @@ export function Overview() {
                 <MiniStat label="Degraded" value={fleet.degraded} dot="d-degraded" />
                 <MiniStat label="Down" value={fleet.down} dot="d-down" />
               </div>
+              {metrics?.sampler_enabled && metrics.servers.some((m) => !m.status.stale) ? (
+                <div className="grid" style={{ gridTemplateColumns: "1fr 1fr 1fr", marginTop: 10 }}>
+                  <MiniText label="Req/s" value={formatRate(metrics.totals.req_rate, "")} />
+                  <MiniText label="5xx" value={formatRatio(metrics.totals.err_ratio)} />
+                  <MiniText label="p95 (worst)" value={formatSeconds(metrics.totals.latency_p95)} />
+                </div>
+              ) : null}
             </Card>
           ) : null}
 
@@ -132,6 +142,15 @@ function MiniStat({ label, value, dot }: { label: string; value: number; dot: st
       <div className="tabular" style={{ fontSize: 18, fontWeight: 600, marginTop: 2 }}>
         {formatNumber(value)}
       </div>
+    </div>
+  );
+}
+
+function MiniText({ label, value }: { label: string; value: string }) {
+  return (
+    <div style={{ background: "var(--panel-2)", borderRadius: 9, padding: "8px 6px", textAlign: "center" }}>
+      <div className="faint" style={{ fontSize: 11 }}>{label}</div>
+      <div className="tabular" style={{ fontSize: 16, fontWeight: 600, marginTop: 2 }}>{value}</div>
     </div>
   );
 }

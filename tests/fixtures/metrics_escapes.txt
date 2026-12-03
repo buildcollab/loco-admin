@@ -1,0 +1,5 @@
+# Hand-written: the real loco /_metrics sample (metrics_fork.txt) has no label
+# value that needs escaping, so this family exists only to exercise the parser.
+# HELP weird_label_escapes Label escaping check.
+# TYPE weird_label_escapes gauge
+weird_label_escapes{note="say \"hi\"\\n",path="/a b/{x}"} NaN

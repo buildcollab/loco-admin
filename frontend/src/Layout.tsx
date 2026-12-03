@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useNavigate } from "react-router";
+import { clearSession, getUserName } from "./auth";
 
 const NAV = [
   { to: "/", label: "Overview", end: true },
@@ -8,6 +9,12 @@ const NAV = [
 ];
 
 export function Layout() {
+  const navigate = useNavigate();
+  const name = getUserName();
+  function signOut() {
+    clearSession();
+    navigate("/login", { replace: true });
+  }
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -25,6 +32,10 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
+        <div className="sidebar-foot">
+          {name ? <div className="faint" style={{ fontSize: 12, marginBottom: 6 }}>Signed in as {name}</div> : null}
+          <button type="button" className="btn ghost sm" onClick={signOut}>Sign out</button>
+        </div>
       </aside>
       <main className="main">
         <Outlet />

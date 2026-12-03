@@ -1,0 +1,98 @@
+# Local observability stack for loco apps (loco-admin, portal): traces go
+# app -> OTel Collector -> Tempo, metrics are scraped by Prometheus from
+# /_metrics, and Grafana shows both. Nothing here talks to a cloud service
+# unless you opt in to the AppSignal fan-out (see README).
+#
+#   ./init.sh                 # creates .env and secrets/monitoring_token once
+#   docker compose up -d
+#
+# Image tags are pinned to versions that were pulled and run when this file was
+# written; bump them deliberately.
+name: loco-observability
+
+services:
+  otelcol:
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    command:
+      - --config=/etc/otelcol/config.yaml
+      # Empty by default. Set OTELCOL_EXTRA_CONFIG=/etc/otelcol/appsignal.yaml
+      # (and APPSIGNAL_PUSH_API_KEY) in .env to add the AppSignal pipeline.
+      - --config=${OTELCOL_EXTRA_CONFIG:-/etc/otelcol/extra.none.yaml}
+    environment:
+      DEPLOY_ENV: ${DEPLOY_ENV:-development}
+      APPSIGNAL_APP_NAME: ${APPSIGNAL_APP_NAME:-loco-admin}
+      APPSIGNAL_ENDPOINT: ${APPSIGNAL_ENDPOINT:-https://appsignal-endpoint.net}
+      # Only read by the AppSignal overlay; never part of the default pipeline.
+      APPSIGNAL_PUSH_API_KEY: ${APPSIGNAL_PUSH_API_KEY:-}
+    volumes:
+      - ./otelcol/config.yaml:/etc/otelcol/config.yaml:ro
+      - ./otelcol/appsignal.yaml:/etc/otelcol/appsignal.yaml:ro
+      - ./otelcol/extra.none.yaml:/etc/otelcol/extra.none.yaml:ro
+    # Lets APPSIGNAL_ENDPOINT point at a receiver on the host when testing.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:4318:4318" # OTLP http/protobuf (what loco's telemetry.traces uses)
+      - "127.0.0.1:4317:4317" # OTLP gRPC (for other SDKs; loco does not use it)
+    depends_on:
+      - tempo
+    restart: unless-stopped
+
+  tempo:
+    image: grafana/tempo:2.10.10
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    # The image runs as uid 10001; the named volume is created root-owned.
+    user: "0:0"
+    volumes:
+      - ./tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    ports:
+      - "127.0.0.1:3200:3200"
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/rules:/etc/prometheus/rules:ro
+      - ./prometheus/targets:/etc/prometheus/targets:ro
+      - ./secrets:/etc/prometheus/secrets:ro
+      - prometheus-data:/prometheus
+    # Lets the container reach loco apps running on the host.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.2.7
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run ./init.sh to create .env}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # No background plugin installs from grafana.com on boot (offline-friendly).
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      - prometheus
+      - tempo
+    restart: unless-stopped
+
+volumes:
+  tempo-data:
+  prometheus-data:
+  grafana-data:

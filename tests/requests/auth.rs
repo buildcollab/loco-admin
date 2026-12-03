@@ -2,6 +2,7 @@ use insta::{assert_debug_snapshot, with_settings};
 use loco_admin::{app::App, models::users};
 use loco_rs::testing::prelude::*;
 use rstest::rstest;
+use sea_orm::{ActiveModelTrait, IntoActiveModel};
 use serial_test::serial;
 
 use super::prepare_data;
@@ -144,50 +145,26 @@ async fn login_with_un_existing_email() {
 
 #[tokio::test]
 #[serial]
-async fn can_login_without_verify() {
-    configure_insta!();
-
+async fn cannot_login_without_verify() {
     request::<App, _, _>(|request, _ctx| async move {
         let email = "test@loco.com";
         let password = "12341234";
-        let register_payload = serde_json::json!({
-            "name": "loco",
-            "email": email,
-            "password": password
-        });
-
-        //Creating a new user
         let register_response = request
             .post("/api/auth/register")
-            .json(&register_payload)
+            .json(&serde_json::json!({"name": "loco", "email": email, "password": password}))
             .await;
+        assert_eq!(register_response.status_code(), 200);
 
-        assert_eq!(
-            register_response.status_code(),
-            200,
-            "Register request should succeed"
-        );
-
-        //verify user request
         let login_response = request
             .post("/api/auth/login")
-            .json(&serde_json::json!({
-                "email": email,
-                "password": password
-            }))
+            .json(&serde_json::json!({"email": email, "password": password}))
             .await;
-
         assert_eq!(
             login_response.status_code(),
-            200,
-            "Login request should succeed"
+            401,
+            "unverified users must not get a token"
         );
-
-        with_settings!({
-            filters => cleanup_user_model()
-        }, {
-            assert_debug_snapshot!(login_response.text());
-        });
+        assert!(!login_response.text().contains("token"));
     })
     .await;
 }
@@ -273,7 +250,10 @@ async fn can_reset_password() {
         );
 
         let deliveries = ctx.mailer.unwrap().deliveries();
-        assert_eq!(deliveries.count, 2, "Exactly one email should be sent");
+        assert_eq!(
+            deliveries.count, 1,
+            "Exactly one email (forgot) should be sent"
+        );
         // with_settings!({
         //     filters => cleanup_email()
         // }, {
@@ -318,6 +298,14 @@ async fn can_auth_with_magic_link() {
     configure_insta!();
     request::<App, _, _>(|request, ctx| async move {
         seed::<App>(&ctx).await.unwrap();
+        // Magic links only work for verified accounts.
+        users::Model::find_by_email(&ctx.db, "user1@example.com")
+            .await
+            .unwrap()
+            .into_active_model()
+            .verified(&ctx.db)
+            .await
+            .unwrap();
 
         let payload = serde_json::json!({
             "email": "user1@example.com",
@@ -497,6 +485,44 @@ async fn cannot_resend_email_if_already_verified() {
             deliveries.count, 1,
             "Only the original welcome email should be sent"
         );
+    })
+    .await;
+}
+
+#[tokio::test]
+#[serial]
+async fn magic_link_is_not_issued_to_unverified_or_unknown_users() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap(); // fixture users are unverified
+
+        for email in ["user1@example.com", "nobody@example.com"] {
+            let response = request
+                .post("/api/auth/magic-link")
+                .json(&serde_json::json!({ "email": email }))
+                .await;
+            assert_eq!(response.status_code(), 200, "same answer either way");
+        }
+        assert_eq!(ctx.mailer.as_ref().unwrap().deliveries().count, 0);
+        assert!(
+            users::Model::find_by_email(&ctx.db, "nobody@example.com")
+                .await
+                .is_err(),
+            "magic link must not create accounts"
+        );
+        let user = users::Model::find_by_email(&ctx.db, "user1@example.com")
+            .await
+            .unwrap();
+        assert!(user.magic_link_token.is_none());
+
+        // An unverified user holding a token still cannot use it.
+        let mut active = user.into_active_model();
+        active.magic_link_token = sea_orm::ActiveValue::Set(Some("tok123".to_string()));
+        active.magic_link_expiration = sea_orm::ActiveValue::Set(Some(
+            (chrono::Utc::now() + chrono::Duration::minutes(10)).into(),
+        ));
+        active.update(&ctx.db).await.unwrap();
+        let response = request.get("/api/auth/magic-link/tok123").await;
+        assert_eq!(response.status_code(), 401);
     })
     .await;
 }

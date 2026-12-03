@@ -1,5 +1,7 @@
-import { createBrowserRouter, isRouteErrorResponse, Link, useRouteError } from "react-router";
+import { createBrowserRouter, isRouteErrorResponse, Link, redirect, useRouteError } from "react-router";
+import { getToken, loginUrl } from "./auth";
 import { Layout } from "./Layout";
+import { Login, loginLoader } from "./pages/Login";
 import { Overview, overviewLoader } from "./pages/Overview";
 import { Jobs, jobsLoader } from "./pages/Jobs";
 import { JobDetail, jobLoader } from "./pages/JobDetail";
@@ -27,9 +29,20 @@ function RouteError() {
   );
 }
 
+/** Gate for every page: no token means go to the login form first. */
+function requireSession({ request }: { request: Request }) {
+  if (!getToken()) {
+    const url = new URL(request.url);
+    throw redirect(loginUrl(url.pathname + url.search));
+  }
+  return null;
+}
+
 export const router = createBrowserRouter([
+  { path: "/login", loader: loginLoader, element: <Login />, errorElement: <RouteError /> },
   {
     path: "/",
+    loader: requireSession,
     element: <Layout />,
     errorElement: <RouteError />,
     children: [

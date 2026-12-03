@@ -1,0 +1,92 @@
+# promtool test rules prometheus/tests/loco.rules.test.yml
+rule_files:
+  - ../rules/loco.rules.yml
+evaluation_interval: 1m
+
+tests:
+  - name: 5xx ratio above 2% for 5m pages; below it does not
+    interval: 1m
+    input_series:
+      # 100 req/min, 5 of them 5xx (5%).
+      - series: 'loco_http_requests_total{job="loco",instance="a",method="GET",path="/x",status="200"}'
+        values: '0+95x15'
+      - series: 'loco_http_requests_total{job="loco",instance="a",method="GET",path="/x",status="500"}'
+        values: '0+5x15'
+      # Healthy job: 1 of 200 (0.5%).
+      - series: 'loco_http_requests_total{job="ok",instance="b",method="GET",path="/x",status="200"}'
+        values: '0+199x15'
+      - series: 'loco_http_requests_total{job="ok",instance="b",method="GET",path="/x",status="500"}'
+        values: '0+1x15'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LocoHigh5xxRatio
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: LocoHigh5xxRatio
+        exp_alerts:
+          - exp_labels: { severity: page, job: loco }
+            exp_annotations:
+              summary: "loco: more than 2% of requests fail with 5xx"
+              description: "5xx ratio over 5m is 5%."
+
+  - name: queue backlog older than 300s
+    interval: 1m
+    input_series:
+      - series: 'loco_queue_oldest_queued_age_seconds{job="loco",instance="a"}'
+        values: '4 4 400 450 500 500 500'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LocoQueueBacklog
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: LocoQueueBacklog
+        exp_alerts:
+          - exp_labels: { severity: page, job: loco }
+            exp_annotations:
+              summary: "loco: the oldest due job has waited over 5 minutes"
+              description: "Oldest queued job age is 8m 20s. Workers are stuck, down or outnumbered."
+
+  - name: db pool above 90%
+    interval: 1m
+    input_series:
+      - series: 'loco_db_pool_connections{job="loco",instance="a",pool="app",state="in_use"}'
+        values: '10x10'
+      - series: 'loco_db_pool_connections{job="loco",instance="a",pool="app",state="idle"}'
+        values: '0x10'
+      - series: 'loco_db_pool_max_connections{job="loco",instance="a",pool="app"}'
+        values: '10x10'
+      # The queue pool is fine and must not alert.
+      - series: 'loco_db_pool_connections{job="loco",instance="a",pool="queue",state="in_use"}'
+        values: '1x10'
+      - series: 'loco_db_pool_max_connections{job="loco",instance="a",pool="queue"}'
+        values: '10x10'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: LocoDbPoolSaturated
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: LocoDbPoolSaturated
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: loco, instance: a, pool: app }
+            exp_annotations:
+              summary: "loco/a: app DB pool above 90% for 5 minutes"
+              description: "Pool usage is 100%."
+
+  - name: a target that cannot be scraped
+    interval: 1m
+    input_series:
+      - series: 'up{job="loco",instance="a"}'
+        values: '1 1 0 0 0 0'
+      - series: 'up{job="prometheus",instance="localhost:9090"}'
+        values: '0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LocoTargetDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: LocoTargetDown
+        exp_alerts:
+          - exp_labels: { severity: page, job: loco, instance: a }
+            exp_annotations:
+              summary: "a: /_metrics cannot be scraped"
+              description: "up == 0 for loco/a: the app is down, or the bearer token is wrong."

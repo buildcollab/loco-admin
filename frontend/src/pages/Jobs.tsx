@@ -212,8 +212,8 @@ function SortTh({ label, col, sort, dir, withParam }: { label: string; col: stri
 
 function Row({ job, selected, onToggle, run }: { job: Job; selected: boolean; onToggle: () => void; run: (i: string, ids?: string[]) => void }) {
   const interval = formatInterval(job.interval);
-  const canCancel = job.status === "queued" || job.status === "processing";
-  const canRequeue = job.status === "failed" || job.status === "cancelled";
+  const canCancel = job.status === "queued";
+  const canRequeue = job.status === "failed" || job.status === "cancelled" || job.status === "completed";
   return (
     <tr style={selected ? { background: "rgba(47,102,246,0.08)" } : undefined}>
       <td><input type="checkbox" checked={selected} onChange={onToggle} /></td>
@@ -224,6 +224,7 @@ function Row({ job, selected, onToggle, run }: { job: Job; selected: boolean; on
       <td>
         <StatusBadge status={job.status} />
         {interval ? <div className="faint" style={{ fontSize: 11, marginTop: 4 }}>every {interval}</div> : null}
+        {job.attempts > 0 ? <div className="faint" style={{ fontSize: 11, marginTop: 4 }}>{job.status === "queued" ? "retry" : "attempt"} {job.attempts}</div> : null}
       </td>
       <td style={{ whiteSpace: "nowrap" }}>
         <div>{relativeTime(job.run_at)}</div>

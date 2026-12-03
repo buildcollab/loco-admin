@@ -1,0 +1,10 @@
+[
+  {
+    "targets": ["host.docker.internal:5150"],
+    "labels": {
+      "instance": "portal-local",
+      "app": "portal",
+      "env": "development"
+    }
+  }
+]

@@ -1,9 +1,6 @@
 use loco_rs::prelude::*;
 
-use crate::{
-    mailers::auth::AuthMailer,
-    models::{_entities::users, users::RegisterParams},
-};
+use crate::models::{_entities::users, users::RegisterParams};
 
 pub struct UserCreate;
 #[async_trait]
@@ -11,7 +8,7 @@ impl Task for UserCreate {
     fn task(&self) -> TaskInfo {
         TaskInfo {
             name: "user:create".to_string(),
-            detail: "Create a new user with email, name, and password. Sends welcome email and sets up email verification.\nUsage:\ncargo run task user:create email:user@example.com name:\"John Doe\" password:\"securepassword\"".to_string(),
+            detail: "Create a verified operator account with email, name and password (no email is sent).\nUsage:\ncargo run task user:create email:user@example.com name:\"John Doe\" password:\"securepassword\"".to_string(),
         }
     }
     async fn run(&self, app_context: &AppContext, vars: &task::Vars) -> Result<()> {
@@ -26,9 +23,9 @@ impl Task for UserCreate {
             .map_err(|_| Error::string("password is mandatory"))?;
 
         let register_params = RegisterParams {
-            email: email.clone(),
-            password: password.clone(),
-            name: name.clone(),
+            email: email.to_owned(),
+            password: password.to_owned(),
+            name: name.to_owned(),
         };
 
         // Create user with password using the same logic as register controller
@@ -54,30 +51,19 @@ impl Task for UserCreate {
             }
         };
 
-        // Set email verification sent (same as register controller)
+        // Operators created here are trusted: mark the email verified so they
+        // can sign in without a mail round trip (login requires verification).
         let user = user
             .into_active_model()
-            .set_email_verification_sent(&app_context.db)
+            .verified(&app_context.db)
             .await
             .map_err(|err| {
                 tracing::error!(
                     message = err.to_string(),
                     user_email = &register_params.email,
-                    "could not set email verification"
+                    "could not mark user verified"
                 );
-                Error::string("Failed to set email verification")
-            })?;
-
-        // Send welcome email (same as register controller)
-        AuthMailer::send_welcome(app_context, &user)
-            .await
-            .map_err(|err| {
-                tracing::error!(
-                    message = err.to_string(),
-                    user_email = &register_params.email,
-                    "could not send welcome email"
-                );
-                Error::string("Failed to send welcome email")
+                Error::string("Failed to mark user verified")
             })?;
 
         tracing::info!(

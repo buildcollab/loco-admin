@@ -12,7 +12,7 @@ struct SchedulerResponse {
     recent: Vec<queue::Job>,
 }
 
-async fn index(State(ctx): State<AppContext>) -> Result<Response> {
+async fn index(_auth: auth::JWT, State(ctx): State<AppContext>) -> Result<Response> {
     let config = scheduler_config::load();
 
     // Best-effort correlation: recent queue rows sharing any scheduled job's tag.

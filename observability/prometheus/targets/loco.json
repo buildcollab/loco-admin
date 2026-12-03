@@ -1,0 +1,10 @@
+[
+  {
+    "targets": ["host.docker.internal:5150"],
+    "labels": {
+      "instance": "loco-admin-local",
+      "app": "loco-admin",
+      "env": "development"
+    }
+  }
+]
