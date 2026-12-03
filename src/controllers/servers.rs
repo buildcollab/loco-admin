@@ -13,7 +13,7 @@ struct ServersResponse {
     configured: bool,
 }
 
-async fn index(State(_ctx): State<AppContext>) -> Result<Response> {
+async fn index(_auth: auth::JWT, State(_ctx): State<AppContext>) -> Result<Response> {
     let (list, resolver_error) = servers::resolve();
     let configured = !list.is_empty() || resolver_error.is_some();
     let timeout = Duration::from_millis(servers::timeout_ms());
