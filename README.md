@@ -19,8 +19,10 @@ talks to other Loco servers over HTTP to give operators three consoles:
 - **Frontend:** React 19 + React Router (SPA), built with rsbuild and served by
   Loco as static assets.
 
-The backend is pinned to Rust 1.95 (`rust-toolchain.toml`) to match the fork's
-MSRV, and depends on the fork by git rev in `Cargo.toml`.
+The backend is pinned to Rust 1.98 (`rust-toolchain.toml`, CI) to match the
+fork, and depends on the fork (loco 1.4.0 based) by git rev in `Cargo.toml`.
+Existing databases created under the older fork have `users.id` as `INT4`;
+run `loco_admin-cli db migrate` once (it widens the column to `BIGINT`).
 
 ## Running
 
@@ -214,12 +216,34 @@ Grafana is linked, not embedded: no second login, no iframe headers. The
 instance value is the `loco_instance_info` id, which matches the Prometheus
 `instance` label when the scraper sets it to the task id.
 
+### loco-admin's own `/_metrics` and traces
+
+`server.monitoring` is configured in every environment: `/_metrics` and
+`/_server` are served with the loco families. In production
+(`config/production.yaml`) `MONITORING_TOKEN` is required and has no default;
+in development it is empty (open) unless set. Traces are exported over OTLP
+when built with `--features otel` and `OTEL_TRACES_ENABLE=true`. The local
+Prometheus, Tempo, Collector and Grafana stack, with the dashboard and alert
+rules, is in [`observability/`](observability/README.md).
+
+### Jobs console and the SQL queue
+
+loco-admin reads and writes `pg_loco_queue` of the managed app and expects the
+loco 1.3+ schema (`attempts`, `unique_key`, `priority`). Requeue, run now and
+retry-all-failed behave like the queue itself: jobs with a unique key move to
+`queued` one at a time and only when no twin is queued (otherwise they are
+reported as skipped); a `processing` job whose heartbeat (`updated_at`) is
+newer than `QUEUE_STALE_AFTER_SECS` (default 600, mirror the app's reaper age)
+is never requeued; only `queued` jobs can be cancelled. Attempts are left
+alone.
+
 ### End-to-end check
 
-`scripts/e2e-observability.sh` boots loco-admin against a running Loco app,
-sends traffic to it, and asserts `/api/metrics/overview` reports a request rate
-above zero (and `401` without a token). See the header of the script for the
-variables it needs.
+`scripts/e2e-observability.sh` boots loco-admin and, by default, points its own
+sampler at itself through a throwaway `MONITORING_TOKEN`; it asserts `401`
+without the token and that request-rate, latency, DB-pool, in-flight and
+alive-task series are non-null. Set `TARGET_URL` (and `TARGET_TOKEN`) to
+monitor another Loco app instead. See the header of the script.
 
 ## Development notes
 
