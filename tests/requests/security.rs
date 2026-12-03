@@ -42,18 +42,14 @@ async fn send(
 }
 
 async fn reset_queue(ctx: &loco_rs::app::AppContext) {
-    for sql in [
-        "DROP TABLE IF EXISTS pg_loco_queue",
-        "CREATE TABLE pg_loco_queue (
-            id VARCHAR NOT NULL, name VARCHAR NOT NULL, task_data JSONB NOT NULL,
-            status VARCHAR NOT NULL DEFAULT 'queued', run_at TIMESTAMPTZ NOT NULL,
-            interval BIGINT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), tags JSONB)",
-        "INSERT INTO pg_loco_queue (id, name, task_data, status, run_at)
-         VALUES ('job-1', 'DownloadWorker', '{}', 'failed', NOW())",
-    ] {
-        ctx.db.execute_unprepared(sql).await.unwrap();
-    }
+    prepare_data::reset_queue(ctx).await;
+    ctx.db
+        .execute_unprepared(
+            "INSERT INTO pg_loco_queue (id, name, task_data, status, run_at)
+             VALUES ('job-1', 'DownloadWorker', '{}', 'failed', NOW())",
+        )
+        .await
+        .unwrap();
 }
 
 async fn job_count(ctx: &loco_rs::app::AppContext) -> i64 {

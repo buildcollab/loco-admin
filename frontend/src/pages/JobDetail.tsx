@@ -18,8 +18,10 @@ export function JobDetail() {
   const revalidator = useRevalidator();
   const navigate = useNavigate();
 
-  const canCancel = job.status === "queued" || job.status === "processing";
-  const canRequeue = job.status === "failed" || job.status === "cancelled";
+  // Only a job that has not started can be cancelled: a running worker
+  // overwrites the status when its attempt ends.
+  const canCancel = job.status === "queued";
+  const canRequeue = job.status === "failed" || job.status === "cancelled" || job.status === "completed";
 
   async function run(intent: string) {
     if (intent === "delete" && !confirm(`Delete job ${job.id}?`)) return;
@@ -41,7 +43,7 @@ export function JobDetail() {
         </div>
         <div className="row">
           {canRequeue ? <button className="btn" onClick={() => run("requeue")}>Requeue</button> : null}
-          <button className="btn" onClick={() => run("run-now")}>Run now</button>
+          {job.status !== "processing" ? <button className="btn" onClick={() => run("run-now")}>Run now</button> : null}
           {canCancel ? <button className="btn" onClick={() => run("cancel")}>Cancel</button> : null}
           <button className="btn danger" onClick={() => run("delete")}>Delete</button>
         </div>
@@ -58,6 +60,9 @@ export function JobDetail() {
             <div className="kv"><dt>Recurring</dt><dd>{job.interval != null ? `every ${formatInterval(job.interval)}` : <span className="faint">one-off</span>}</dd></div>
             <div className="kv"><dt>Created</dt><dd>{formatDate(job.created_at)}</dd></div>
             <div className="kv"><dt>Updated</dt><dd>{formatDate(job.updated_at)}</dd></div>
+            <div className="kv"><dt>Attempts</dt><dd>{job.attempts}{job.status === "queued" && job.attempts > 0 ? <div className="faint" style={{ fontSize: 12 }}>retry waiting for its backoff</div> : null}</dd></div>
+            <div className="kv"><dt>Priority</dt><dd>{job.priority}</dd></div>
+            <div className="kv"><dt>Unique key</dt><dd>{job.unique_key ? <span className="mono">{job.unique_key}</span> : <span className="faint">none</span>}</dd></div>
             <div className="kv"><dt>Tags</dt><dd>{job.tags.length ? <div className="row" style={{ justifyContent: "flex-end" }}>{job.tags.map((t) => <Tag key={t}>{t}</Tag>)}</div> : <span className="faint">none</span>}</dd></div>
           </dl>
         </Card>

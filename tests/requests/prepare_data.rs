@@ -56,3 +56,18 @@ pub fn auth_header(token: &str) -> (HeaderName, HeaderValue) {
 
     (HeaderName::from_static("authorization"), auth_header_value)
 }
+
+/// (Re)create `pg_loco_queue` exactly as the queue does at boot: loco's own
+/// `initialize_database` (primary key, `attempts`, `unique_key`, the partial
+/// unique and dequeue indexes), never a hand-written copy of its DDL. Seeds
+/// nothing.
+pub async fn reset_queue(ctx: &AppContext) {
+    use sea_orm::ConnectionTrait;
+    ctx.db
+        .execute_unprepared("DROP TABLE IF EXISTS pg_loco_queue")
+        .await
+        .unwrap();
+    loco_rs::bgworker::pg::initialize_database(ctx.db.get_postgres_connection_pool())
+        .await
+        .unwrap();
+}

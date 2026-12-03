@@ -6,6 +6,7 @@ use crate::queue;
 use axum::extract::Query;
 use loco_rs::prelude::*;
 use serde::Deserialize;
+use std::fmt::Write as _;
 
 async fn list(
     _auth: auth::JWT,
@@ -47,7 +48,24 @@ struct ActionRequest {
 struct ActionResponse {
     ok: bool,
     affected: u64,
+    skipped: u64,
     message: String,
+}
+
+fn done(verb: &str, affected: u64, skipped: u64) -> ActionResponse {
+    let mut message = format!("{verb} {affected} job(s).");
+    if skipped > 0 {
+        let _ = write!(
+            message,
+            " {skipped} skipped (running, already queued, not startable, or a job with the same unique key is queued)."
+        );
+    }
+    ActionResponse {
+        ok: true,
+        affected,
+        skipped,
+        message,
+    }
 }
 
 async fn action(
@@ -56,30 +74,37 @@ async fn action(
     Json(req): Json<ActionRequest>,
 ) -> Result<Response> {
     let db = &ctx.db;
-    let (affected, verb) = match req.intent.as_str() {
-        "requeue" => (queue::requeue(db, &req.ids).await?, "Requeued"),
-        "cancel" => (queue::cancel(db, &req.ids).await?, "Cancelled"),
-        "run-now" => (queue::run_now(db, &req.ids).await?, "Scheduled to run now"),
-        "delete" => (queue::delete(db, &req.ids).await?, "Deleted"),
-        "requeue-all-failed" => (queue::requeue_all_failed(db).await?, "Requeued failed"),
+    let resp = match req.intent.as_str() {
+        "requeue" => {
+            let o = queue::requeue(db, &req.ids).await?;
+            done("Requeued", o.affected, o.skipped)
+        }
+        "cancel" => {
+            let o = queue::cancel(db, &req.ids).await?;
+            done("Cancelled", o.affected, o.skipped)
+        }
+        "run-now" => {
+            let o = queue::run_now(db, &req.ids).await?;
+            done("Scheduled to run now", o.affected, o.skipped)
+        }
+        "delete" => done("Deleted", queue::delete(db, &req.ids).await?, 0),
+        "requeue-all-failed" => {
+            let o = queue::requeue_all_failed(db).await?;
+            done("Requeued failed", o.affected, o.skipped)
+        }
         "purge-status" => {
             let status = req.status.clone().unwrap_or_default();
-            (queue::delete_by_status(db, &status).await?, "Purged")
+            done("Purged", queue::delete_by_status(db, &status).await?, 0)
         }
-        other => {
-            return format::json(ActionResponse {
-                ok: false,
-                affected: 0,
-                message: format!("Unknown action: {other}"),
-            })
-        }
+        other => ActionResponse {
+            ok: false,
+            affected: 0,
+            skipped: 0,
+            message: format!("Unknown action: {other}"),
+        },
     };
 
-    format::json(ActionResponse {
-        ok: true,
-        affected,
-        message: format!("{verb} {affected} job(s)."),
-    })
+    format::json(resp)
 }
 
 pub fn routes() -> Routes {

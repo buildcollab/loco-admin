@@ -16,6 +16,10 @@ export interface Job {
   created_at: string;
   updated_at: string;
   tags: string[];
+  priority: number;
+  /** Failed attempts so far; a queued job with attempts > 0 waits for a retry. */
+  attempts: number;
+  unique_key: string | null;
 }
 
 export interface JobPage {
