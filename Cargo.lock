@@ -2518,7 +2518,7 @@ dependencies = [
 [[package]]
 name = "loco-gen"
 version = "1.4.0"
-source = "git+https://github.com/buildcollab/loco?rev=9efce88b7567d514642777b5879d4e4c827b8838#9efce88b7567d514642777b5879d4e4c827b8838"
+source = "git+https://github.com/buildcollab/loco?rev=e29e7bcdedc3ad068bfd11824758a93581f9d0fc#e29e7bcdedc3ad068bfd11824758a93581f9d0fc"
 dependencies = [
  "chrono",
  "clap",
@@ -2540,7 +2540,7 @@ dependencies = [
 [[package]]
 name = "loco-rs"
 version = "1.4.0"
-source = "git+https://github.com/buildcollab/loco?rev=9efce88b7567d514642777b5879d4e4c827b8838#9efce88b7567d514642777b5879d4e4c827b8838"
+source = "git+https://github.com/buildcollab/loco?rev=e29e7bcdedc3ad068bfd11824758a93581f9d0fc#e29e7bcdedc3ad068bfd11824758a93581f9d0fc"
 dependencies = [
  "argon2",
  "async-trait",

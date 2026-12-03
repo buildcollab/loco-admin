@@ -10,7 +10,7 @@ default-run = "loco_admin-cli"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [workspace.dependencies]
-loco-rs = { git = "https://github.com/buildcollab/loco", rev = "9efce88b7567d514642777b5879d4e4c827b8838" }
+loco-rs = { git = "https://github.com/buildcollab/loco", rev = "e29e7bcdedc3ad068bfd11824758a93581f9d0fc" }
 
 [dependencies]
 loco-rs = { workspace = true  }
