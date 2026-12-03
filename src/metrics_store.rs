@@ -208,6 +208,34 @@ fn histograms(families: &[PromFamily], name: &str) -> Option<HistMap> {
     Some(out)
 }
 
+/// Saturation of the fullest connection pool: the maximum over `pool` of
+/// `sum(loco_db_pool_connections{state="in_use"}) / loco_db_pool_max_connections`,
+/// as in the dashboard. A pool without a positive max is skipped; `None` when
+/// no pool reports both families.
+fn db_pool_ratio(families: &[PromFamily]) -> Option<f64> {
+    let conns = family(families, "loco_db_pool_connections")?;
+    let max = family(families, "loco_db_pool_max_connections")?;
+    let mut in_use: BTreeMap<&str, f64> = BTreeMap::new();
+    for s in plain(conns) {
+        if s.labels.get("state").is_some_and(|v| v == "in_use") && s.value.is_finite() {
+            let pool = s.labels.get("pool").map_or("", String::as_str);
+            *in_use.entry(pool).or_insert(0.0) += s.value;
+        }
+    }
+    let mut maxes: BTreeMap<&str, f64> = BTreeMap::new();
+    for s in plain(max) {
+        if s.value.is_finite() {
+            let pool = s.labels.get("pool").map_or("", String::as_str);
+            *maxes.entry(pool).or_insert(0.0) += s.value;
+        }
+    }
+    maxes
+        .iter()
+        .filter(|(_, m)| **m > 0.0)
+        .map(|(pool, m)| in_use.get(pool).copied().unwrap_or(0.0) / m)
+        .reduce(f64::max)
+}
+
 /// Everything the derivations need from one scrape.
 #[derive(Debug, Clone, Default)]
 pub struct Snapshot {
@@ -227,8 +255,8 @@ pub struct Snapshot {
     queue: BTreeMap<String, f64>,
     queue_present: bool,
     queue_oldest: Option<f64>,
-    db_in_use: Option<f64>,
-    db_max: Option<f64>,
+    /// Highest `in_use / max` over the pools that report both (`app`, `queue`).
+    db_ratio: Option<f64>,
     cable: Option<f64>,
 }
 
@@ -249,15 +277,7 @@ impl Snapshot {
             }
         }
 
-        // Pool usage: in_use / max over every pool that reports both.
-        let db_in_use = family(families, "loco_db_pool_connections").map(|f| {
-            plain(f)
-                .filter(|s| s.labels.get("state").is_some_and(|v| v == "in_use"))
-                .map(|s| s.value)
-                .filter(|v| v.is_finite())
-                .sum()
-        });
-        let db_max = gauge_sum(families, "loco_db_pool_max_connections");
+        let db_ratio = db_pool_ratio(families);
 
         Self {
             at,
@@ -280,8 +300,7 @@ impl Snapshot {
             queue_present: queue_family.is_some(),
             queue,
             queue_oldest: gauge_max(families, "loco_queue_oldest_queued_age_seconds"),
-            db_in_use,
-            db_max,
+            db_ratio,
             cable: gauge_sum(families, "loco_cable_connections"),
         }
     }
@@ -379,10 +398,7 @@ pub fn derive(prev: Option<&Snapshot>, cur: &Snapshot) -> [Option<f64>; N_SERIES
         v[S::QueueProcessing as usize] = get("processing");
         v[S::QueueFailed as usize] = get("failed");
     }
-    v[S::DbPool as usize] = match (cur.db_in_use, cur.db_max) {
-        (Some(used), Some(max)) if max > 0.0 => Some(used / max),
-        _ => None,
-    };
+    v[S::DbPool as usize] = cur.db_ratio;
 
     let Some(prev) = prev else { return v };
     let dt = cur.at - prev.at;
@@ -1236,5 +1252,167 @@ mod tests {
         assert_eq!(ov.servers.len(), 3);
         assert!(ov.servers[1].status.stale && ov.servers[2].status.stale);
         assert!((ov.totals["req_rate"].unwrap() - 10.0).abs() < 1e-6);
+    }
+
+    /* ----- against the real loco /_metrics sample (Appendix A of the design) */
+
+    const REAL: &str = include_str!("../tests/fixtures/metrics_fork.txt");
+
+    /// Add `by` to the value of every sample line that starts with `prefix`.
+    fn bump(text: &str, prefix: &str, by: f64) -> String {
+        text.lines()
+            .map(|l| {
+                if l.starts_with(prefix) {
+                    let (head, val) = l.rsplit_once(' ').unwrap();
+                    format!("{head} {}", val.parse::<f64>().unwrap() + by)
+                } else {
+                    l.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n"
+    }
+
+    #[test]
+    fn snapshot_reads_every_family_of_the_real_sample() {
+        let at = 1000.0;
+        let snap = Snapshot::from_families(at, &promtext::parse(REAL).families);
+        assert_eq!(
+            snap.instance.as_deref(),
+            Some("2e580e6a-c703-4386-9548-50b87c8ff4a3")
+        );
+        assert!((snap.uptime.unwrap() - 0.049_626_608).abs() < 1e-9);
+        assert!((snap.start_time.unwrap() - 1_796_302_375.956_302_4).abs() < 1e-3);
+        // 1 + 2 + 2 requests, none of them 5xx.
+        assert_eq!(snap.req_all.as_ref().unwrap().values().sum::<f64>(), 5.0);
+        assert_eq!(snap.req_all.as_ref().unwrap().len(), 3);
+        assert_eq!(snap.req_5xx.as_ref().unwrap().values().sum::<f64>(), 0.0);
+        // One histogram per (method, path): /_health, /_ping, unmatched.
+        let http = snap.http_hist.as_ref().unwrap();
+        assert_eq!(http.len(), 3);
+        assert!(http
+            .values()
+            .all(|b| b.len() == 12 && b[11].0.is_infinite()));
+        // Only the `error` outcome counts as a failed job.
+        assert_eq!(
+            snap.jobs_failed.as_ref().unwrap().values().sum::<f64>(),
+            1.0
+        );
+        assert_eq!(snap.agent_runs.as_ref().unwrap().values().sum::<f64>(), 1.0);
+        // cached + input + output
+        assert_eq!(snap.tokens.as_ref().unwrap().values().sum::<f64>(), 2310.0);
+        assert_eq!(snap.llm_hist.as_ref().unwrap().len(), 1);
+        assert_eq!(snap.in_flight, Some(1.0));
+        assert_eq!(snap.alive_tasks, Some(8.0));
+        assert!(snap.queue_present);
+        assert_eq!(snap.queue["queued"], 12.0);
+        assert_eq!(snap.queue["processing"], 2.0);
+        assert_eq!(snap.queue["failed"], 3.0);
+        assert_eq!(snap.queue["completed"], 340.0);
+        assert_eq!(snap.queue_oldest, Some(4.5));
+        // app pool: 0 in use of 1.
+        assert_eq!(snap.db_ratio, Some(0.0));
+        assert_eq!(snap.cable, Some(1.0));
+    }
+
+    #[test]
+    fn real_sample_yields_non_null_series_between_two_scrapes() {
+        let first = promtext::parse(REAL).families;
+        // 30 s later: 30 more 200s and three 500s on /_ping, all of them in
+        // the fastest bucket; 6 agent runs; +300 input tokens; 4 more LLM
+        // requests of at most 1 s; 3 more failed SendEmail attempts.
+        let mut t = bump(
+            REAL,
+            "loco_http_requests_total{method=\"GET\",path=\"/_ping\"",
+            30.0,
+        );
+        t.push_str("loco_http_requests_total{method=\"GET\",path=\"/_ping\",status=\"500\"} 3\n");
+        let t = bump(
+            &t,
+            "loco_http_request_duration_seconds_bucket{method=\"GET\",path=\"/_ping\"",
+            33.0,
+        );
+        let t = bump(&t, "loco_agui_runs_total", 6.0);
+        let t = bump(
+            &t,
+            "loco_agui_tokens_total{model=\"claude-sonnet\",kind=\"input\"}",
+            300.0,
+        );
+        // Cumulative buckets: every bucket gains the 4 new observations.
+        let t = bump(&t, "loco_agui_llm_request_duration_seconds_bucket", 4.0);
+        let t = bump(
+            &t,
+            "loco_queue_jobs_processed_total{worker=\"SendEmail\",outcome=\"error\"}",
+            3.0,
+        );
+        let second = promtext::parse(&t).families;
+
+        let s = store();
+        s.ingest("web", 1000.0, &first);
+        s.ingest("web", 1030.0, &second);
+        let ts = s.timeseries("web", 1030.0, &q());
+        // Every series the Servers page draws is non-null for this sample.
+        for key in [
+            "req_rate",
+            "err_rate",
+            "err_ratio",
+            "latency_p50",
+            "latency_p95",
+            "in_flight",
+            "alive_tasks",
+            "queue_queued",
+            "queue_processing",
+            "queue_failed",
+            "queue_oldest_age",
+            "job_fail_rate",
+            "agent_runs_rate",
+            "tokens_rate",
+            "llm_p95",
+            "db_pool_in_use_ratio",
+            "cable_connections",
+        ] {
+            assert!(latest(&ts, key).is_some(), "{key} is null");
+        }
+        // 33 requests in 30 s, 3 of them 5xx.
+        assert!((latest(&ts, "req_rate").unwrap() - 1.1).abs() < 1e-9);
+        assert!((latest(&ts, "err_rate").unwrap() - 0.1).abs() < 1e-9);
+        assert!((latest(&ts, "err_ratio").unwrap() - 3.0 / 33.0).abs() < 1e-3);
+        // All new observations fell in the first (<= 5 ms) bucket.
+        assert!(latest(&ts, "latency_p95").unwrap() <= 0.005);
+        assert!((latest(&ts, "agent_runs_rate").unwrap() - 12.0).abs() < 1e-9);
+        assert!((latest(&ts, "tokens_rate").unwrap() - 600.0).abs() < 1e-9);
+        assert!((latest(&ts, "job_fail_rate").unwrap() - 6.0).abs() < 1e-9);
+        assert!(latest(&ts, "llm_p95").unwrap() <= 1.0);
+        assert_eq!(latest(&ts, "queue_queued"), Some(12.0));
+        assert_eq!(latest(&ts, "queue_oldest_age"), Some(4.5));
+        assert_eq!(ts.instances.len(), 1);
+        assert_eq!(
+            ts.instances[0].instance,
+            "2e580e6a-c703-4386-9548-50b87c8ff4a3"
+        );
+    }
+
+    #[test]
+    fn db_pool_ratio_is_the_fullest_pool_not_the_sum() {
+        let fams = promtext::parse(
+            "# TYPE loco_db_pool_connections gauge\n\
+             loco_db_pool_connections{pool=\"app\",state=\"idle\"} 1\n\
+             loco_db_pool_connections{pool=\"app\",state=\"in_use\"} 9\n\
+             loco_db_pool_connections{pool=\"queue\",state=\"in_use\"} 1\n\
+             # TYPE loco_db_pool_max_connections gauge\n\
+             loco_db_pool_max_connections{pool=\"app\"} 10\n\
+             loco_db_pool_max_connections{pool=\"queue\"} 100\n",
+        )
+        .families;
+        // 9/10 for the app pool; a sum would report 10/110.
+        let snap = Snapshot::from_families(0.0, &fams);
+        assert_eq!(snap.db_ratio, Some(0.9));
+        // No max reported: no ratio.
+        let no_max = promtext::parse(
+            "# TYPE loco_db_pool_connections gauge\nloco_db_pool_connections{pool=\"app\",state=\"in_use\"} 1\n",
+        )
+        .families;
+        assert_eq!(Snapshot::from_families(0.0, &no_max).db_ratio, None);
     }
 }

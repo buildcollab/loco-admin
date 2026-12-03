@@ -270,9 +270,12 @@ pub fn parse(text: &str) -> Parsed {
 mod tests {
     use super::*;
 
-    /// A trimmed `/_metrics` body from the fork plus the families the
-    /// observability design adds (instance, queue, db pool, agui, cable).
+    /// The real `/_metrics` sample of the loco fork (observability design,
+    /// Appendix A), verbatim: every loco-owned family, produced by a booted
+    /// test app. Values are illustrative.
     const FORK_SAMPLE: &str = include_str!("../tests/fixtures/metrics_fork.txt");
+    /// Hand-written, because the real sample has no label that needs escaping.
+    const ESCAPES_SAMPLE: &str = include_str!("../tests/fixtures/metrics_escapes.txt");
 
     fn fam<'a>(p: &'a Parsed, name: &str) -> &'a PromFamily {
         p.families
@@ -289,19 +292,23 @@ mod tests {
 
         let build = fam(&p, "loco_build_info");
         assert_eq!(build.kind.as_deref(), Some("gauge"));
-        assert_eq!(build.samples[0].labels["version"], "0.1.0 (dev)");
+        assert_eq!(build.samples[0].labels["version"], "test");
+        assert_eq!(build.samples[0].labels["loco_version"], "1.4.0");
         assert_eq!(build.samples[0].value, 1.0);
 
         let reqs = fam(&p, "loco_http_requests_total");
         assert_eq!(reqs.kind.as_deref(), Some("counter"));
-        assert_eq!(reqs.samples.len(), 4);
+        assert_eq!(reqs.samples.len(), 3);
         assert!(reqs
             .samples
             .iter()
-            .any(|s| s.labels["path"] == "/api/jobs/{id}" && s.labels["status"] == "200"));
+            .any(|s| s.labels["path"] == "unmatched" && s.labels["status"] == "404"));
 
         let info = fam(&p, "loco_instance_info");
-        assert_eq!(info.samples[0].labels["instance"], "task-7f3a");
+        assert_eq!(
+            info.samples[0].labels["instance"],
+            "2e580e6a-c703-4386-9548-50b87c8ff4a3"
+        );
 
         assert_eq!(
             fam(&p, "loco_queue_jobs").samples.len(),
@@ -340,23 +347,74 @@ mod tests {
         let buckets: Vec<_> = h
             .samples
             .iter()
-            .filter(|s| s.suffix.as_deref() == Some("bucket") && s.labels["path"] == "/api/jobs")
+            .filter(|s| s.suffix.as_deref() == Some("bucket") && s.labels["path"] == "/_ping")
             .collect();
         assert_eq!(buckets.len(), 12, "11 finite buckets + +Inf");
         assert_eq!(buckets.last().unwrap().labels["le"], "+Inf");
-        assert_eq!(buckets.last().unwrap().value, 120.0);
+        assert_eq!(buckets.last().unwrap().value, 2.0);
         let sum = h
             .samples
             .iter()
-            .find(|s| s.suffix.as_deref() == Some("sum") && s.labels["path"] == "/api/jobs")
+            .find(|s| s.suffix.as_deref() == Some("sum") && s.labels["path"] == "/_ping")
             .unwrap();
-        assert!((sum.value - 4.8).abs() < 1e-9);
+        assert!((sum.value - 0.000_518_821).abs() < 1e-12);
         let count = h
             .samples
             .iter()
-            .find(|s| s.suffix.as_deref() == Some("count") && s.labels["path"] == "/api/jobs")
+            .find(|s| s.suffix.as_deref() == Some("count") && s.labels["path"] == "/_ping")
             .unwrap();
-        assert_eq!(count.value, 120.0);
+        assert_eq!(count.value, 2.0);
+    }
+
+    #[test]
+    fn real_sample_contains_every_family_the_sampler_reads() {
+        let p = parse(FORK_SAMPLE);
+        let kinds: Vec<(&str, &str)> = vec![
+            ("loco_instance_info", "gauge"),
+            ("loco_uptime_seconds", "gauge"),
+            ("loco_start_time_seconds", "gauge"),
+            ("loco_http_requests_total", "counter"),
+            ("loco_http_request_duration_seconds", "histogram"),
+            ("loco_http_requests_in_flight", "gauge"),
+            ("loco_runtime_alive_tasks", "gauge"),
+            ("loco_queue_jobs", "gauge"),
+            ("loco_queue_oldest_queued_age_seconds", "gauge"),
+            ("loco_queue_jobs_processed_total", "counter"),
+            ("loco_queue_job_duration_seconds", "histogram"),
+            ("loco_db_pool_connections", "gauge"),
+            ("loco_db_pool_max_connections", "gauge"),
+            ("loco_agui_runs_total", "counter"),
+            ("loco_agui_tokens_total", "counter"),
+            ("loco_agui_llm_request_duration_seconds", "histogram"),
+            ("loco_cable_connections", "gauge"),
+            ("loco_metrics_dropped_series_total", "counter"),
+        ];
+        for (name, kind) in kinds {
+            assert_eq!(fam(&p, name).kind.as_deref(), Some(kind), "{name}");
+        }
+        // A family declared without samples (nothing dropped yet) still parses.
+        assert!(fam(&p, "loco_metrics_dropped_series_total")
+            .samples
+            .is_empty());
+        let queue: Vec<_> = fam(&p, "loco_queue_jobs")
+            .samples
+            .iter()
+            .map(|s| s.labels["status"].as_str())
+            .collect();
+        assert_eq!(
+            queue,
+            ["cancelled", "completed", "failed", "processing", "queued"]
+        );
+    }
+
+    #[test]
+    fn escaped_label_values_from_the_hand_written_fixture() {
+        let p = parse(ESCAPES_SAMPLE);
+        assert_eq!(p.skipped_lines, 0);
+        let s = &fam(&p, "weird_label_escapes").samples[0];
+        assert_eq!(s.labels["note"], "say \"hi\"\\n");
+        assert_eq!(s.labels["path"], "/a b/{x}");
+        assert!(s.value.is_nan());
     }
 
     #[test]
