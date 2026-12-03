@@ -36,8 +36,8 @@ for _ in $(seq 1 60); do curl -fsS "$ADMIN/_ping" >/dev/null 2>&1 && break; slee
 curl -fsS "$ADMIN/_ping" >/dev/null || { echo "loco-admin did not start"; tail -20 "$LOG"; exit 1; }
 
 EMAIL="e2e-$(date +%s)@example.com"
-curl -fsS -X POST "$ADMIN/api/auth/register" -H 'content-type: application/json' \
-  -d "{\"name\":\"e2e\",\"email\":\"$EMAIL\",\"password\":\"e2e-password\"}" >/dev/null
+# Registration is disabled by default; create a verified operator like a real one.
+"$BIN" task user:create "email:$EMAIL" name:e2e password:e2e-password >/dev/null
 TOKEN=$(curl -fsS -X POST "$ADMIN/api/auth/login" -H 'content-type: application/json' \
   -d "{\"email\":\"$EMAIL\",\"password\":\"e2e-password\"}" |
   python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')

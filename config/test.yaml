@@ -99,6 +99,10 @@ auth:
 
 # App settings. The sampler never runs in tests unless a test starts it.
 settings:
+  auth:
+    # The registration/verification flow tests need it; tests/requests/registration.rs
+    # boots with it removed to prove the default (disabled) behaviour.
+    allow_registration: true
   metrics:
     sampler:
       enable: false

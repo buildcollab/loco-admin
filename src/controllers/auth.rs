@@ -40,6 +40,19 @@ pub struct ResendVerificationParams {
     pub email: String,
 }
 
+/// `settings.auth.allow_registration` (default `false`). Self-service sign-up on
+/// an operations console would hand a valid JWT to anyone who can reach it, so
+/// operators are created with `cargo loco task user:create` instead.
+pub fn registration_allowed(ctx: &AppContext) -> bool {
+    ctx.config
+        .settings
+        .as_ref()
+        .and_then(|s| s.get("auth"))
+        .and_then(|a| a.get("allow_registration"))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+}
+
 /// Register function creates a new user with the given parameters and sends a
 /// welcome email to the user
 #[debug_handler]
@@ -47,6 +60,9 @@ async fn register(
     State(ctx): State<AppContext>,
     Json(params): Json<RegisterParams>,
 ) -> Result<Response> {
+    if !registration_allowed(&ctx) {
+        return not_found();
+    }
     let res = users::Model::create_with_password(&ctx.db, &params).await;
 
     let user = match res {
@@ -145,7 +161,9 @@ async fn login(State(ctx): State<AppContext>, Json(params): Json<LoginParams>) -
 
     let valid = user.verify_password(&params.password);
 
-    if !valid {
+    // Same answer as a wrong password: do not reveal which accounts exist or
+    // that the password was right.
+    if !valid || user.email_verified_at.is_none() {
         return unauthorized("unauthorized!");
     }
 
@@ -197,6 +215,11 @@ async fn magic_link(
         tracing::debug!(email = params.email, "user not found by email");
         return format::empty_json();
     };
+    // Unverified accounts cannot sign in, so they get no magic link either
+    // (same response as an unknown email).
+    if user.email_verified_at.is_none() {
+        return format::empty_json();
+    }
 
     let user = user.into_active_model().create_magic_link(&ctx.db).await?;
     AuthMailer::send_magic_link(&ctx, &user).await?;
@@ -215,6 +238,9 @@ async fn magic_link_verify(
         return unauthorized("unauthorized!");
     };
 
+    if user.email_verified_at.is_none() {
+        return unauthorized("unauthorized!");
+    }
     let user = user.into_active_model().clear_magic_link(&ctx.db).await?;
 
     let jwt_secret = ctx.config.get_jwt_config()?;

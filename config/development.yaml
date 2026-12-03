@@ -104,6 +104,10 @@ auth:
 
 # App settings: observability (see README "Metrics and the sampler").
 settings:
+  auth:
+    # Self-service /api/auth/register. Off by default: create operators with
+    # `cargo loco task user:create`.
+    allow_registration: {{ get_env(name="ALLOW_REGISTRATION", default="false") }}
   metrics:
     sampler:
       # Scrape every configured server in the background and keep an in-memory

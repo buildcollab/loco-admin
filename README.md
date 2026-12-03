@@ -77,12 +77,23 @@ Every `/api/*` route except the auth flow (`/api/auth/register`, `/verify`,
 requires a JWT in `Authorization: Bearer <token>`; without one the API answers
 `401`. The SPA has a login page (`/login`), keeps the token in `localStorage`,
 sends it on every request and returns to the login page on any `401`.
-Create users with `cargo loco task user:create email:... name:... password:...` or the register endpoint.
+Operators are created with the CLI, which marks them verified:
 
-> **Note:** `/api/auth/register` is open and `/api/auth/login` does not require
-> a verified email, so anyone who can reach the console can create an account
-> and obtain a token. Put the console behind a VPN or an authenticating proxy,
-> or block `/api/auth/register` at the proxy, until registration is restricted.
+```sh
+cargo loco task user:create email:ops@example.com name:"Ops" password:"a-long-password"
+# or, from a built binary: loco_admin-cli task user:create email:... name:... password:...
+```
+
+Self-service sign-up is **off by default**: `POST /api/auth/register` answers
+`404` unless `settings.auth.allow_registration` is `true` (development config:
+env `ALLOW_REGISTRATION=true`). Login, and magic-link requests/sign-in, require
+a verified email and answer exactly like a wrong password otherwise. Accounts
+created earlier through the old open registration and never verified can no
+longer sign in; recreate them with the task or set `email_verified_at` in the
+database. The `/api/auth/verify/{token}` and `/resend-verification-mail`
+endpoints still exist for accounts created while registration was enabled.
+Magic links go only to existing, verified accounts (and, as before, only for
+the hard-coded `@example.com` / `@gmail.com` domains in `controllers/auth.rs`).
 
 ## API
 

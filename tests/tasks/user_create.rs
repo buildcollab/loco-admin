@@ -25,10 +25,19 @@ async fn test_can_run_user_create() {
     );
 
     let deliveries = boot.app_context.mailer.unwrap().deliveries();
-    assert_eq!(deliveries.count, 1, "Exactly one email should be sent");
+    assert_eq!(
+        deliveries.count, 0,
+        "operators are created verified, no email"
+    );
 
-    let user = users::Model::find_by_email(&boot.app_context.db, email).await;
-    assert!(user.is_ok());
+    let user = users::Model::find_by_email(&boot.app_context.db, email)
+        .await
+        .unwrap();
+    assert!(
+        user.email_verified_at.is_some(),
+        "operator is created verified"
+    );
+    assert!(user.verify_password("securepassword"));
 }
 
 #[tokio::test]
