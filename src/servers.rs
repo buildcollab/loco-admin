@@ -5,8 +5,8 @@
 //! list from configuration) is implemented today, but dynamic resolvers
 //! (Kubernetes, service registries) can be added without touching collection.
 
+use crate::promtext::{self, PromFamily};
 use serde::Serialize;
-use std::collections::BTreeMap;
 use std::time::Duration;
 
 /* --------------------------------------------------------------- resolver */
@@ -19,6 +19,33 @@ pub struct Server {
     pub tags: Vec<String>,
     pub metrics_path: Option<String>,
     pub source: String,
+    /// Name of the env var holding the bearer token sent to this server's
+    /// `/_metrics` and `/_server`. Never serialised; the token itself is only
+    /// read from the environment at request time.
+    #[serde(skip_serializing)]
+    pub token_env: Option<String>,
+    /// Whether scrapes to this server carry an `Authorization` header.
+    pub has_token: bool,
+}
+
+/// Env var holding a bearer token used for servers without their own `token_env`.
+pub const DEFAULT_TOKEN_ENV: &str = "LOCO_SERVERS_TOKEN";
+
+impl Server {
+    /// Resolve the bearer token for this server from the environment.
+    ///
+    /// `Ok(None)` means scrapes are unauthenticated. `Err` means a token was
+    /// configured but its env var is unset or empty, which is surfaced instead
+    /// of silently scraping without credentials.
+    pub fn bearer(&self) -> Result<Option<String>, String> {
+        let nonempty = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+        match &self.token_env {
+            Some(name) => nonempty(name)
+                .map(|t| Some(t.trim().to_string()))
+                .ok_or_else(|| format!("token env var {name} is not set")),
+            None => Ok(nonempty(DEFAULT_TOKEN_ENV).map(|t| t.trim().to_string())),
+        }
+    }
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -32,6 +59,8 @@ struct RawServer {
     tags: Option<Vec<String>>,
     #[serde(default)]
     metrics_path: Option<String>,
+    #[serde(default)]
+    token_env: Option<String>,
 }
 
 fn slug(name: &str) -> String {
@@ -103,6 +132,9 @@ pub fn resolve() -> (Vec<Server>, Option<String>) {
                 }
             }),
             source: "static".to_string(),
+            has_token: r.token_env.is_some()
+                || std::env::var(DEFAULT_TOKEN_ENV).is_ok_and(|v| !v.trim().is_empty()),
+            token_env: r.token_env.filter(|n| !n.trim().is_empty()),
         });
     }
     (servers, None)
@@ -145,28 +177,20 @@ pub struct Probe {
 }
 
 #[derive(Debug, Serialize)]
-pub struct PromSample {
-    pub labels: BTreeMap<String, String>,
-    pub value: f64,
-}
-
-#[derive(Debug, Serialize)]
-pub struct PromFamily {
-    pub name: String,
-    #[serde(rename = "type")]
-    pub kind: Option<String>,
-    pub help: Option<String>,
-    pub samples: Vec<PromSample>,
-}
-
-#[derive(Debug, Serialize)]
 pub struct MetricsResult {
     pub ok: bool,
     pub path: String,
     pub not_found: bool,
     pub error: Option<String>,
+    /// Families as served to the UI: each capped at [`API_SAMPLES_PER_FAMILY`]
+    /// samples (see `PromFamily::truncated` / `sample_total`).
     pub families: Vec<PromFamily>,
+    /// Samples parsed from the scrape (before the per-family API cap).
     pub sample_count: usize,
+    /// Sample lines the parser could not read.
+    pub skipped_lines: usize,
+    /// The scrape hit the parser's hard limit and later samples were dropped.
+    pub truncated: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -193,6 +217,10 @@ fn client(timeout: Duration) -> reqwest::Client {
         .timeout(timeout)
         .build()
         .unwrap_or_default()
+}
+
+pub fn http_client(timeout: Duration) -> reqwest::Client {
+    client(timeout)
 }
 
 pub fn timeout_ms() -> u64 {
@@ -235,8 +263,39 @@ async fn run_probe(client: &reqwest::Client, base: &str, key: &str, path: &str) 
     }
 }
 
-async fn fetch_server_info(client: &reqwest::Client, base: &str) -> ServerInfoResult {
-    match client.get(format!("{base}{SERVER_INFO_PATH}")).send().await {
+/// Cap per family in the `/api/servers` response. The sampler works on the full
+/// parse; this only bounds what is sent to the browser.
+pub const API_SAMPLES_PER_FAMILY: usize = 1000;
+
+/// Largest `/_metrics` body accepted.
+const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+
+/// GET `url`, attaching the bearer token (marked sensitive so it is redacted in
+/// debug output).
+fn authed_get(
+    client: &reqwest::Client,
+    url: String,
+    bearer: Option<&str>,
+) -> reqwest::RequestBuilder {
+    let req = client.get(url);
+    match bearer.and_then(|t| reqwest::header::HeaderValue::from_str(&format!("Bearer {t}")).ok()) {
+        Some(mut value) => {
+            value.set_sensitive(true);
+            req.header(reqwest::header::AUTHORIZATION, value)
+        }
+        None => req,
+    }
+}
+
+async fn fetch_server_info(
+    client: &reqwest::Client,
+    base: &str,
+    bearer: Option<&str>,
+) -> ServerInfoResult {
+    match authed_get(client, format!("{base}{SERVER_INFO_PATH}"), bearer)
+        .send()
+        .await
+    {
         Ok(resp) => {
             let status = resp.status();
             if !status.is_success() {
@@ -271,50 +330,107 @@ async fn fetch_server_info(client: &reqwest::Client, base: &str) -> ServerInfoRe
     }
 }
 
-async fn scrape_metrics(client: &reqwest::Client, base: &str, path: &str) -> MetricsResult {
-    match client.get(format!("{base}{path}")).send().await {
-        Ok(resp) => {
-            let status = resp.status();
-            if !status.is_success() {
-                return MetricsResult {
-                    ok: false,
-                    path: path.to_string(),
-                    not_found: status.as_u16() == 404,
-                    error: Some(format!("HTTP {}", status.as_u16())),
-                    families: Vec::new(),
-                    sample_count: 0,
-                };
+/// Why a scrape failed.
+#[derive(Debug, Clone)]
+pub struct ScrapeError {
+    pub message: String,
+    pub not_found: bool,
+}
+
+impl ScrapeError {
+    fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            not_found: false,
+        }
+    }
+}
+
+/// Fetch and parse one `/_metrics` body (full parse, no API cap).
+pub async fn fetch_parsed(
+    client: &reqwest::Client,
+    base: &str,
+    path: &str,
+    bearer: Option<&str>,
+) -> Result<promtext::Parsed, ScrapeError> {
+    let mut resp = authed_get(client, format!("{base}{path}"), bearer)
+        .send()
+        .await
+        .map_err(|e| ScrapeError::new(short_err(&e)))?;
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(ScrapeError {
+            message: format!("HTTP {}", status.as_u16()),
+            not_found: status.as_u16() == 404,
+        });
+    }
+    let mut body: Vec<u8> = Vec::new();
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| ScrapeError::new(short_err(&e)))?
+    {
+        if body.len() + chunk.len() > MAX_BODY_BYTES {
+            return Err(ScrapeError::new(format!(
+                "metrics body larger than {} MiB",
+                MAX_BODY_BYTES / 1024 / 1024
+            )));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(promtext::parse(&String::from_utf8_lossy(&body)))
+}
+
+/// Scrape `/_metrics` of a server (resolving its bearer token), for the sampler.
+pub async fn scrape_server(
+    client: &reqwest::Client,
+    server: &Server,
+) -> Result<promtext::Parsed, ScrapeError> {
+    let bearer = server.bearer().map_err(ScrapeError::new)?;
+    let path = server
+        .metrics_path
+        .as_deref()
+        .unwrap_or(DEFAULT_METRICS_PATH);
+    fetch_parsed(client, &server.base_url, path, bearer.as_deref()).await
+}
+
+async fn scrape_metrics(
+    client: &reqwest::Client,
+    base: &str,
+    path: &str,
+    bearer: Result<Option<String>, String>,
+) -> MetricsResult {
+    let failed = |e: ScrapeError| MetricsResult {
+        ok: false,
+        path: path.to_string(),
+        not_found: e.not_found,
+        error: Some(e.message),
+        families: Vec::new(),
+        sample_count: 0,
+        skipped_lines: 0,
+        truncated: false,
+    };
+    let bearer = match bearer {
+        Ok(b) => b,
+        Err(msg) => return failed(ScrapeError::new(msg)),
+    };
+    match fetch_parsed(client, base, path, bearer.as_deref()).await {
+        Ok(mut parsed) => {
+            for f in &mut parsed.families {
+                f.limit(API_SAMPLES_PER_FAMILY);
             }
-            match resp.text().await {
-                Ok(text) => {
-                    let (families, sample_count) = parse_prometheus(&text);
-                    MetricsResult {
-                        ok: true,
-                        path: path.to_string(),
-                        not_found: false,
-                        error: None,
-                        families,
-                        sample_count,
-                    }
-                }
-                Err(err) => MetricsResult {
-                    ok: false,
-                    path: path.to_string(),
-                    not_found: false,
-                    error: Some(short_err(&err)),
-                    families: Vec::new(),
-                    sample_count: 0,
-                },
+            MetricsResult {
+                ok: true,
+                path: path.to_string(),
+                not_found: false,
+                error: None,
+                families: parsed.families,
+                sample_count: parsed.sample_count,
+                skipped_lines: parsed.skipped_lines,
+                truncated: parsed.truncated,
             }
         }
-        Err(err) => MetricsResult {
-            ok: false,
-            path: path.to_string(),
-            not_found: false,
-            error: Some(short_err(&err)),
-            families: Vec::new(),
-            sample_count: 0,
-        },
+        Err(e) => failed(e),
     }
 }
 
@@ -353,12 +469,25 @@ pub async fn collect_one(server: Server, timeout: Duration) -> ServerMetrics {
             .iter()
             .map(|(key, path)| run_probe(&client, &base, key, path)),
     );
-    let info_fut = fetch_server_info(&client, &base);
+    // One token lookup per collection; failures surface in the info/metrics
+    // results instead of silently scraping unauthenticated.
+    let bearer = server.bearer();
+    let info_fut = async {
+        match &bearer {
+            Ok(b) => fetch_server_info(&client, &base, b.as_deref()).await,
+            Err(msg) => ServerInfoResult {
+                ok: false,
+                not_found: false,
+                error: Some(msg.clone()),
+                info: None,
+            },
+        }
+    };
     let metrics_path = server
         .metrics_path
         .clone()
         .unwrap_or_else(|| DEFAULT_METRICS_PATH.to_string());
-    let metrics_fut = scrape_metrics(&client, &base, &metrics_path);
+    let metrics_fut = scrape_metrics(&client, &base, &metrics_path, bearer.clone());
 
     let (probes, server_info, metrics) = futures::join!(probes_fut, info_fut, metrics_fut);
 
@@ -386,148 +515,4 @@ pub async fn collect_one(server: Server, timeout: Duration) -> ServerMetrics {
 
 pub async fn collect_all(servers: Vec<Server>, timeout: Duration) -> Vec<ServerMetrics> {
     futures::future::join_all(servers.into_iter().map(|s| collect_one(s, timeout))).await
-}
-
-/* --------------------------------------------- prometheus text parser */
-
-fn parse_value(token: &str) -> f64 {
-    match token {
-        "+Inf" => f64::INFINITY,
-        "-Inf" => f64::NEG_INFINITY,
-        "NaN" => f64::NAN,
-        other => other.parse().unwrap_or(f64::NAN),
-    }
-}
-
-fn parse_labels(inner: &str) -> BTreeMap<String, String> {
-    let mut labels = BTreeMap::new();
-    let bytes = inner.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        // key
-        let key_start = i;
-        while i < bytes.len() && (bytes[i] == b'_' || bytes[i].is_ascii_alphanumeric()) {
-            i += 1;
-        }
-        if i == key_start {
-            i += 1;
-            continue;
-        }
-        let key = &inner[key_start..i];
-        while i < bytes.len() && bytes[i] != b'"' {
-            i += 1;
-        }
-        if i >= bytes.len() {
-            break;
-        }
-        i += 1; // opening quote
-        let mut value = String::new();
-        while i < bytes.len() && bytes[i] != b'"' {
-            if bytes[i] == b'\\' && i + 1 < bytes.len() {
-                i += 1;
-                match bytes[i] {
-                    b'n' => value.push('\n'),
-                    b'"' => value.push('"'),
-                    b'\\' => value.push('\\'),
-                    other => value.push(other as char),
-                }
-            } else {
-                value.push(bytes[i] as char);
-            }
-            i += 1;
-        }
-        i += 1; // closing quote
-        labels.insert(key.to_string(), value);
-        while i < bytes.len() && (bytes[i] == b',' || bytes[i] == b' ') {
-            i += 1;
-        }
-    }
-    labels
-}
-
-const MAX_SAMPLES_PER_FAMILY: usize = 50;
-
-/// Get-or-insert a family, recording first-seen order.
-fn family_mut<'a>(
-    order: &mut Vec<String>,
-    families: &'a mut BTreeMap<String, PromFamily>,
-    name: &str,
-) -> &'a mut PromFamily {
-    if !families.contains_key(name) {
-        order.push(name.to_string());
-        families.insert(
-            name.to_string(),
-            PromFamily {
-                name: name.to_string(),
-                kind: None,
-                help: None,
-                samples: Vec::new(),
-            },
-        );
-    }
-    families.get_mut(name).unwrap()
-}
-
-/// Parse Prometheus text exposition format. Returns `(families, total_samples)`.
-pub fn parse_prometheus(text: &str) -> (Vec<PromFamily>, usize) {
-    // Preserve first-seen family order.
-    let mut order: Vec<String> = Vec::new();
-    let mut families: BTreeMap<String, PromFamily> = BTreeMap::new();
-    let mut sample_count = 0usize;
-
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix('#') {
-            let rest = rest.trim_start();
-            if let Some(h) = rest.strip_prefix("HELP ") {
-                let mut it = h.splitn(2, ' ');
-                if let Some(name) = it.next() {
-                    family_mut(&mut order, &mut families, name).help =
-                        it.next().map(ToString::to_string);
-                }
-            } else if let Some(t) = rest.strip_prefix("TYPE ") {
-                let mut it = t.splitn(2, ' ');
-                if let Some(name) = it.next() {
-                    family_mut(&mut order, &mut families, name).kind =
-                        it.next().map(|s| s.trim().to_string());
-                }
-            }
-            continue;
-        }
-
-        // <name>[{labels}] <value> [timestamp]
-        let (name, labels, rest) = if let Some(brace) = line.find('{') {
-            let name = &line[..brace];
-            let Some(close) = line.rfind('}') else {
-                continue;
-            };
-            let labels = parse_labels(&line[brace + 1..close]);
-            (name, labels, line[close + 1..].trim())
-        } else if let Some(sp) = line.find(' ') {
-            (&line[..sp], BTreeMap::new(), line[sp + 1..].trim())
-        } else {
-            continue;
-        };
-
-        let Some(token) = rest.split_whitespace().next() else {
-            continue;
-        };
-        sample_count += 1;
-        let fam = family_mut(&mut order, &mut families, name);
-        if fam.samples.len() < MAX_SAMPLES_PER_FAMILY {
-            fam.samples.push(PromSample {
-                labels,
-                value: parse_value(token),
-            });
-        }
-    }
-
-    let ordered = order
-        .into_iter()
-        .filter_map(|n| families.remove(&n))
-        .collect();
-    (ordered, sample_count)
 }

@@ -1,0 +1,126 @@
+# HELP loco_build_info Build information about the running Loco application.
+# TYPE loco_build_info gauge
+loco_build_info{version="0.1.0 (dev)",loco_version="1.4.0",rustc_version="1.95.0",profile="debug",target="x86_64-unknown-linux-gnu",environment="development"} 1
+# HELP loco_routes_total Number of routes registered in the application.
+# TYPE loco_routes_total gauge
+loco_routes_total 21
+# HELP loco_uptime_seconds Seconds since the server booted.
+# TYPE loco_uptime_seconds gauge
+loco_uptime_seconds 842.113
+# HELP loco_start_time_seconds Unix timestamp of when the server booted.
+# TYPE loco_start_time_seconds gauge
+loco_start_time_seconds 1764720000.5
+# HELP loco_instance_info Identity of this process, to tell tasks behind one load balancer apart.
+# TYPE loco_instance_info gauge
+loco_instance_info{instance="task-7f3a"} 1
+# HELP loco_http_requests_total Total number of HTTP requests handled.
+# TYPE loco_http_requests_total counter
+loco_http_requests_total{method="GET",path="/api/jobs",status="200"} 118
+loco_http_requests_total{method="GET",path="/api/jobs",status="500"} 2
+loco_http_requests_total{method="GET",path="/api/jobs/{id}",status="200"} 31
+loco_http_requests_total{method="GET",path="unmatched",status="404"} 9
+# HELP loco_http_request_duration_seconds HTTP request latencies in seconds.
+# TYPE loco_http_request_duration_seconds histogram
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs",le="0.005"} 0
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs",le="0.01"} 12
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs",le="0.025"} 60
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs",le="0.05"} 90
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs",le="0.1"} 105
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs",le="0.25"} 112
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs",le="0.5"} 117
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs",le="1"} 119
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs",le="2.5"} 120
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs",le="5"} 120
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs",le="10"} 120
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs",le="+Inf"} 120
+loco_http_request_duration_seconds_sum{method="GET",path="/api/jobs"} 4.8
+loco_http_request_duration_seconds_count{method="GET",path="/api/jobs"} 120
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs/{id}",le="0.005"} 0
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs/{id}",le="0.01"} 0
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs/{id}",le="0.025"} 20
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs/{id}",le="0.05"} 28
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs/{id}",le="0.1"} 31
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs/{id}",le="0.25"} 31
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs/{id}",le="0.5"} 31
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs/{id}",le="1"} 31
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs/{id}",le="2.5"} 31
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs/{id}",le="5"} 31
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs/{id}",le="10"} 31
+loco_http_request_duration_seconds_bucket{method="GET",path="/api/jobs/{id}",le="+Inf"} 31
+loco_http_request_duration_seconds_sum{method="GET",path="/api/jobs/{id}"} 0.62
+loco_http_request_duration_seconds_count{method="GET",path="/api/jobs/{id}"} 31
+# HELP loco_http_requests_in_flight Number of HTTP requests currently being served.
+# TYPE loco_http_requests_in_flight gauge
+loco_http_requests_in_flight 2
+# HELP loco_runtime_workers Number of worker threads used by the Tokio runtime.
+# TYPE loco_runtime_workers gauge
+loco_runtime_workers 4
+# HELP loco_runtime_alive_tasks Current number of alive tasks in the Tokio runtime.
+# TYPE loco_runtime_alive_tasks gauge
+loco_runtime_alive_tasks 37
+# HELP loco_runtime_global_queue_depth Number of tasks in the runtime's global queue.
+# TYPE loco_runtime_global_queue_depth gauge
+loco_runtime_global_queue_depth 0
+# HELP loco_db_pool_connections Database pool connections by state.
+# TYPE loco_db_pool_connections gauge
+loco_db_pool_connections{pool="app",state="idle"} 6
+loco_db_pool_connections{pool="app",state="in_use"} 4
+loco_db_pool_connections{pool="queue",state="idle"} 1
+loco_db_pool_connections{pool="queue",state="in_use"} 0
+# HELP loco_db_pool_max_connections Configured pool size.
+# TYPE loco_db_pool_max_connections gauge
+loco_db_pool_max_connections{pool="app"} 10
+loco_db_pool_max_connections{pool="queue"} 2
+# HELP loco_queue_jobs Jobs in the queue by status (sampled).
+# TYPE loco_queue_jobs gauge
+loco_queue_jobs{status="queued"} 3
+loco_queue_jobs{status="processing"} 1
+loco_queue_jobs{status="completed"} 1520
+loco_queue_jobs{status="failed"} 2
+loco_queue_jobs{status="cancelled"} 0
+# HELP loco_queue_oldest_queued_age_seconds Age of the oldest queued job.
+# TYPE loco_queue_oldest_queued_age_seconds gauge
+loco_queue_oldest_queued_age_seconds 12.5
+# HELP loco_queue_jobs_processed_total Jobs processed by this instance.
+# TYPE loco_queue_jobs_processed_total counter
+loco_queue_jobs_processed_total{worker="DownloadWorker",outcome="ok"} 40
+loco_queue_jobs_processed_total{worker="DownloadWorker",outcome="error"} 2
+# HELP loco_agui_runs_total Agent runs.
+# TYPE loco_agui_runs_total counter
+loco_agui_runs_total{agent="triage",outcome="ok"} 14
+loco_agui_runs_total{agent="triage",outcome="error"} 1
+# HELP loco_agui_runs_active Agent runs in progress.
+# TYPE loco_agui_runs_active gauge
+loco_agui_runs_active 1
+# HELP loco_agui_tokens_total LLM tokens by model and kind.
+# TYPE loco_agui_tokens_total counter
+loco_agui_tokens_total{model="claude-sonnet",kind="input"} 52000
+loco_agui_tokens_total{model="claude-sonnet",kind="output"} 9100
+loco_agui_tokens_total{model="claude-sonnet",kind="cached"} 31000
+# HELP loco_agui_llm_request_duration_seconds LLM request latency.
+# TYPE loco_agui_llm_request_duration_seconds histogram
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="1"} 0
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="2.5"} 2
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="5"} 9
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="10"} 14
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="20"} 16
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="40"} 16
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="80"} 16
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="160"} 16
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="320"} 16
+loco_agui_llm_request_duration_seconds_bucket{model="claude-sonnet",outcome="ok",le="+Inf"} 16
+loco_agui_llm_request_duration_seconds_sum{model="claude-sonnet",outcome="ok"} 71.3
+loco_agui_llm_request_duration_seconds_count{model="claude-sonnet",outcome="ok"} 16
+# HELP loco_cable_connections Open cable connections by channel.
+# TYPE loco_cable_connections gauge
+loco_cable_connections{channel="runs"} 3
+loco_cable_connections{channel="notifications"} 5
+# HELP loco_cable_messages_total Cable messages sent.
+# TYPE loco_cable_messages_total counter
+loco_cable_messages_total{channel="runs"} 420
+# HELP loco_metrics_dropped_series_total Series folded into "other" by the cardinality cap.
+# TYPE loco_metrics_dropped_series_total counter
+loco_metrics_dropped_series_total{family="loco_http_requests_total"} 0
+# HELP weird_label_escapes Label escaping check.
+# TYPE weird_label_escapes gauge
+weird_label_escapes{note="say \"hi\"\\n",path="/a b/{x}"} NaN
